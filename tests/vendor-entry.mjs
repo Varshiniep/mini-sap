@@ -190,6 +190,40 @@ async function fillDelayIfShown(page) {
   await ctx.close();
 }
 
+// --- FG Stock Coverage Report: vendor entry sheet, no colour bands (V001, then an import vendor).
+{
+  const { ctx, page } = await session("V001");
+  await page.goto(`${BASE}/vendor/fg-coverage-report`);
+  const body = await page.locator("body").innerText();
+  ok(!/Coverage summary|Coverage and risk by part|CRITICAL HOURS|STOCK-OUT/i.test(body), "no coverage summary or colour bands for vendors");
+  const head = (await page.locator("thead").innerText()).replace(/\s+/g, " ").toUpperCase();
+  const cols = ["S.NO", "MATERIAL NO", "BUYER DEPARTMENT", "VICINITY", "REGION", "VILLAGE", "TOWN", "DISTRICT", "STATE", "CATEGORY", "TOTAL STOCK", "SUB-PART STOCK", "T1 VENDOR STOCK", "UPDATED ON", "✓"];
+  const order = cols.map((c) => head.indexOf(c));
+  ok(order.every((i, j) => i >= 0 && (j === 0 || i > order[j - 1])), `report columns in the asked order: ${head}`);
+  ok(!/COVERAGE DAYS|TIMESTAMP/.test(head), "no coverage days or separate timestamp column");
+  const row = page.locator("tbody tr[data-material]").first();
+  const rowText = await row.innerText();
+  ok(/Chengalpattu/.test(rowText) && /Tamil Nadu/.test(rowText) && /General/.test(rowText), "location from the vendor profile, category General");
+  const tick = row.locator("input[type=checkbox]");
+  await row.locator('input[name^="total."]').fill("850");
+  await row.locator('input[name^="subt1."]').fill("400");
+  await row.locator('input[name^="t1v."]').fill("");
+  ok(!(await tick.isChecked()), "no tick while a box is empty");
+  await row.locator('input[name^="t1v."]').fill("120");
+  ok(await tick.isChecked(), "row ticks itself when all boxes are filled");
+  if (await page.locator("#delayReason").isVisible()) await page.fill("#delayReason", "Stock count took longer today");
+  const m = await submit(page, "Submit coverage report");
+  ok(/FG stock coverage report submitted/.test(m), `report saved: "${m}"`);
+  await page.reload();
+  const row2 = page.locator("tbody tr[data-material]").first();
+  const cells = row2.locator("td");
+  const n = await cells.count();
+  const upd = await cells.nth(n - 2).innerText();
+  ok(/\d{2} \w{3} \d{4}/.test(upd) && /\d{2}:\d{2}:\d{2}/.test(upd), `Updated on fills in: "${upd.replace(/\n/g, " ")}"`);
+  ok((await row2.locator('input[name^="t1v."]').inputValue()) === "120" && (await row2.locator("input[type=checkbox]").isChecked()), "saved values shown again, still ticked");
+  await ctx.close();
+}
+
 await browser.close();
 console.log(failures ? `\n${failures} check(s) failed` : "\nAll checks passed");
 process.exit(failures ? 1 : 0);
