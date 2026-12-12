@@ -77,15 +77,18 @@ Planning portal > Production Plan > **Upload plan from Excel** (`/planning/produ
 Only the PLANNING role can upload; vendors, MRPs and Chief MRP see the plan read-only.
 
 - First sheet, headings in row 1. Mandatory: S.No, Required Date, Plant, Shop, Material, Part Description, Requirement Qty.
-  Optional 4-hour plan: six columns 00:00-04:00 ... 20:00-24:00 (qty per slot from 12 AM, must add up to the day qty;
-  blank = day qty split evenly), stored in `planning.slot_demand`. Template: `public/templates/Production_Plan_Template.xlsx`.
+  Material is the 6-digit material number (e.g. 100001). Optional 4-Hour Plan column: qty per 4-hour slot of the day
+  from 12 AM (not more than the day qty; blank = day qty / 6 rounded up), stored in `planning.slot_demand` for all six slots.
+  Template: `public/templates/Production_Plan_Template.xlsx`.
 - Screen (all portals, read-only): Period dropdown (3-month plan by default, or one month); columns S.No, Required date,
-  Plant, Shop, Material, Part description, Three-day plan (D+0 + D+1 + D+2), D+0 ... D+9; "4-hour plan" tab shows the six slots.
+  Plant, Shop, Material, Part description, Three-day plan (D+0 + D+1 + D+2), 4-hour plan, D+0 ... D+9.
+- Material numbers are 6 digits (FG 1xxxxx, L2 2xxxxx, KD 3xxxxx) with real part names: `schema/v5.1/15_material_master_v5_1.sql`
+  (run after 13 on a fresh build, or once on an existing database).
 - One month per file; the month picks the plan (Jan 2027 -> PLAN-2027-01).
 - Qty is whole-material demand; dual-sourced parts are split by supply share into plan lines.
 - Every row is staged in `integration.import_batch` / `import_row`. If any row is wrong, nothing is published.
 - A month that already has a plan gets the next version (revision reason required); the old version is kept as SUPERSEDED.
-- Mock file: `schema/v5.1/Mock_Production_Plan_Jan2027.xlsx` (401 materials x 26 working days = 10,426 rows, with 4-hour slots).
+- Mock file: `schema/v5.1/Mock_Production_Plan_Jan2027.xlsx` (401 materials x 26 working days = 10,426 rows, with the 4-Hour Plan).
 - Test (writes to the DB): `node tests/plan-upload.mjs` with the dev server running.
 
 ## Checks

@@ -58,16 +58,16 @@ async function upload(file, reason = "") {
 
 let t = await upload(BAD_FILE);
 ok(/Nothing was published: 11 of 12 rows/.test(t), "file with errors: nothing published, 11 of 12 rows flagged");
-for (const want of ["Same date, plant, shop and material as row 2", "ZZ999 is not in the material master", "Required Date is missing or not a date",
+for (const want of ["Same date, plant, shop and material as row 2", "999999 is not in the material master", "Required Date is missing or not a date",
   'Shop "Body Shop" is not a shop of plant HFV3', 'Shop "Paint Shop" is not a shop of plant HFV1', "cannot be negative", "outside the plan month 2027-01",
-  "S.No is missing", "Part Description is missing", "S.No 1 is repeated", "The 4-hour slots add up to 55, not the Requirement Qty 60"]) {
+  "S.No is missing", "Part Description is missing", "S.No 1 is repeated", "4-Hour Plan 70 is more than the Requirement Qty 60"]) {
   ok(t.includes(want), `error listed: ${want}`);
 }
 
 t = await upload(PLAN_FILE);
 const first = /PLAN-2027-01 v1 is published/.test(t);
 ok(first || /PLAN-2027-01 already exists/.test(t), `mock plan upload: ${t.split("\n")[0]}`);
-if (first) ok(/10426 rows became 10452 plan lines and 62712 4-hour slot quantities/.test(t), "10,426 rows became 10,452 plan lines and 62,712 4-hour slot quantities (M251 split 60/40)");
+if (first) ok(/10426 rows became 10452 plan lines and 62712 4-hour slot quantities/.test(t), "10,426 rows became 10,452 plan lines and 62,712 4-hour slot quantities (100251 split 60/40)");
 
 t = await upload(PLAN_FILE);
 ok(/already exists .*revision reason/.test(t), "same month again without a reason is refused");
@@ -85,15 +85,15 @@ if (process.env.PLAN_REVISION_FILE) {
 
 await page.goto(`${BASE}/planning/production-plan?month=2027-01`);
 ok(await page.getByRole("columnheader", { name: "Three-day plan" }).isVisible(), "planning sees the January plan with the three-day plan column");
-await page.goto(`${BASE}/planning/production-plan?month=2027-01&view=4h`);
-ok(await page.getByRole("columnheader", { name: "20–24" }).isVisible(), "4-hour plan tab shows the 20–24 slot");
+ok(await page.getByRole("link", { name: "4-hour plan" }).count() === 0, "no separate 4-hour plan tab");
+ok(/^\d{6}$/.test((await page.locator("tbody tr td:nth-child(6)").first().innerText()).trim()), "material numbers are 6 digits");
 await ctx.close();
 
 {
   const { ctx, page } = await session("V001");
   await page.goto(`${BASE}/vendor/production-plan`);
   await page.getByRole("heading", { name: "Production Plan" }).waitFor();
-  for (const h of ["S.No", "Required date", "Plant", "Shop", "Material", "Part description", "Three-day plan", "D+0", "D+9"]) {
+  for (const h of ["S.No", "Required date", "Plant", "Shop", "Material", "Part description", "Three-day plan", "4-hour plan", "D+0", "D+9"]) {
     ok(await page.getByRole("columnheader", { name: h, exact: true }).count() === 1, `vendor plan column: ${h}`);
   }
   ok(await page.getByRole("columnheader", { name: "Vendor", exact: true }).count() === 0, "vendor plan has no Vendor column");

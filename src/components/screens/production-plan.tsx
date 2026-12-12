@@ -21,7 +21,7 @@ type PlanRow = {
   material_number: string;
   material_name: string;
   dq: (Prisma.Decimal | null)[];
-  sq?: (Prisma.Decimal | null)[];
+  fh: Prisma.Decimal | null;
 };
 
 type DiffRow = {
@@ -39,17 +39,11 @@ type DiffRow = {
 
 const PAGE_SIZE = 50;
 const ROLLING = "3m";
-const SLOTS = 6; // six 4-hour slots of the required date, from 12 AM
-export const SLOT_LABELS = ["00–04", "04–08", "08–12", "12–16", "16–20", "20–24"];
 
-/** Even split of a day quantity over six 4-hour slots (whole units stay whole). */
-export function splitSixSlots(q: number): number[] {
-  if (Number.isInteger(q)) {
-    const base = Math.floor(q / 6), r = q - base * 6;
-    return Array.from({ length: 6 }, (_, i) => base + (i < r ? 1 : 0));
-  }
-  const part = Math.floor((q / 6) * 1000) / 1000;
-  return Array.from({ length: 6 }, (_, i) => (i < 5 ? part : Math.round((q - part * 5) * 1000) / 1000));
+/** 4-hour plan: qty per 4-hour slot of the required date (day starts 12 AM). From the plan file, else day qty / 6 rounded up. */
+function fourHourPlan(r: PlanRow): number | null {
+  if (r.fh !== null) return Number(r.fh);
+  return r.dq[0] === null ? null : Math.ceil(Number(r.dq[0]) / 6);
 }
 
 const monthLabel = (ym: string) =>
@@ -97,7 +91,6 @@ export async function ProductionPlanScreen({ session, params, basePath }: { sess
   const from = month === ROLLING ? thisMonth + "-01" : month + "-01";
   const to = month === ROLLING ? monthEnd(addMonths(thisMonth, 2)) : monthEnd(month);
   const page = Math.max(1, Number(params.page) || 1);
-  const view = params.view === "4h" ? "4h" : "day";
 
   const conds: Prisma.Sql[] = [
     Prisma.sql`pv.status = 'ACTIVE'`,
@@ -128,14 +121,12 @@ export async function ProductionPlanScreen({ session, params, basePath }: { sess
                      WHERE l2.allocation_id = x.allocation_id AND l2.requirement_date = x.requirement_date + g
                      LIMIT 1)
              FROM generate_series(0, ${PLAN_DAYS - 1}) g ORDER BY g) AS dq,
-           ${view === "4h" ? Prisma.sql`ARRAY(
-             SELECT (SELECT sd.demand_qty
-                     FROM planning.slot_demand sd
-                     JOIN planning.production_plan_version v3 ON v3.plan_version_id = sd.plan_version_id AND v3.status = 'ACTIVE'
-                     JOIN planning.slot_definition d ON d.slot_definition_id = sd.slot_definition_id
-                     WHERE sd.allocation_id = x.allocation_id AND sd.demand_date = x.requirement_date AND d.slot_seq = k + 1
-                     LIMIT 1)
-             FROM generate_series(0, ${SLOTS - 1}) k ORDER BY k)` : Prisma.sql`NULL::numeric[]`} AS sq
+           -- per-slot qty: the file's 4-Hour Plan is stored in all six slots; older slot data is averaged
+           (SELECT CEIL(sum(sd.demand_qty) / count(*))
+            FROM planning.slot_demand sd
+            JOIN planning.production_plan_version v3 ON v3.plan_version_id = sd.plan_version_id AND v3.status = 'ACTIVE'
+            WHERE sd.allocation_id = x.allocation_id AND sd.demand_date = x.requirement_date
+            HAVING count(*) > 0) AS fh
     FROM (
       SELECT pl.plan_line_id, pl.allocation_id, pl.requirement_date, v.vendor_code, v.vendor_name,
              p.plant_code, s.shop_code, s.shop_name, m.material_number, m.material_name
@@ -159,17 +150,10 @@ export async function ProductionPlanScreen({ session, params, basePath }: { sess
       />
 
       <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-3">
-          <MonthSelect basePath={basePath} value={month} options={options} view={view} />
-          <div className="flex gap-1 text-sm">
-            <Link href={basePath + qs({ month }, {})} className={`rounded-md px-3 py-1.5 ${view === "day" ? "bg-brand-600 text-white" : "bg-white text-slate-600 ring-1 ring-slate-200"}`}>Daily plan</Link>
-            <Link href={basePath + qs({ month }, { view: "4h" })} className={`rounded-md px-3 py-1.5 ${view === "4h" ? "bg-brand-600 text-white" : "bg-white text-slate-600 ring-1 ring-slate-200"}`}>4-hour plan</Link>
-          </div>
-        </div>
+        <MonthSelect basePath={basePath} value={month} options={options} />
         <span className="text-xs text-slate-500">
-          {view === "day"
-            ? "Three-day plan = D+0 + D+1 + D+2. D+n is the requirement n days after the required date."
-            : "Quantity to supply in each 4-hour slot of the required date, from 12 AM. Where the plan file has no slot quantities, the day qty is split evenly."}
+          Three-day plan = D+0 + D+1 + D+2. 4-hour plan = quantity to supply in each 4-hour slot of the required date (from 12 AM).
+          D+n is the requirement n days after the required date; – means no requirement that day (Sunday or holiday).
         </span>
       </div>
 
@@ -184,26 +168,18 @@ export async function ProductionPlanScreen({ session, params, basePath }: { sess
               <th className={th}>Shop</th>
               <th className={th}>Material</th>
               <th className={th}>Part description</th>
-              {view === "day" ? (
-                <>
-                  <th className={`${th} text-right bg-brand-50 text-brand-700`}>Three-day plan</th>
-                  {days.map((d) => <th key={d} className={`${th} text-right`}>D+{d}</th>)}
-                </>
-              ) : (
-                <>
-                  <th className={`${th} text-right bg-brand-50 text-brand-700`}>Day plan</th>
-                  {SLOT_LABELS.map((l) => <th key={l} className={`${th} text-right`}>{l}</th>)}
-                </>
-              )}
+              <th className={`${th} text-right bg-brand-50 text-brand-700`}>Three-day plan</th>
+              <th className={`${th} text-right bg-amber-50 text-amber-800`}>4-hour plan</th>
+              {days.map((d) => <th key={d} className={`${th} text-right`}>D+{d}</th>)}
             </tr>
           </thead>
           <tbody>
             {rows.length === 0 && (
-              <tr><td colSpan={9 + (view === "day" ? PLAN_DAYS : SLOTS)} className="px-3 py-6 text-center text-slate-500">No plan lines for this period.</td></tr>
+              <tr><td colSpan={10 + PLAN_DAYS} className="px-3 py-6 text-center text-slate-500">No plan lines for this period.</td></tr>
             )}
             {rows.map((r, i) => {
               const three = [0, 1, 2].reduce((sum, k) => sum + Number(r.dq[k] ?? 0), 0);
-              const slots = view === "4h" ? slotQty(r) : [];
+              const fh = fourHourPlan(r);
               return (
                 <tr key={r.plan_line_id} className="border-t border-slate-100 hover:bg-slate-50">
                   <td className={`${td} text-slate-500`}>{firstNo + i + 1}</td>
@@ -213,33 +189,18 @@ export async function ProductionPlanScreen({ session, params, basePath }: { sess
                   <td className={td}>{r.shop_name}</td>
                   <td className={`${td} font-mono text-xs`}>{r.material_number}</td>
                   <td className={td}>{r.material_name}</td>
-                  {view === "day" ? (
-                    <>
-                      <td className={`${td} bg-brand-50 text-right font-semibold`}>{fmtQty(three)}</td>
-                      {days.map((d) => <td key={d} className={`${td} text-right`}>{r.dq[d] === null ? <span className="text-slate-300">–</span> : fmtQty(r.dq[d])}</td>)}
-                    </>
-                  ) : (
-                    <>
-                      <td className={`${td} bg-brand-50 text-right font-semibold`}>{fmtQty(slots.reduce<number>((a, b) => a + (b ?? 0), 0))}</td>
-                      {slots.map((q, k) => <td key={k} className={`${td} text-right`}>{q === null ? <span className="text-slate-300">–</span> : fmtQty(q)}</td>)}
-                    </>
-                  )}
+                  <td className={`${td} bg-brand-50 text-right font-semibold`}>{fmtQty(three)}</td>
+                  <td className={`${td} bg-amber-50 text-right font-semibold`}>{fh === null ? <span className="text-slate-300">–</span> : fmtQty(fh)}</td>
+                  {days.map((d) => <td key={d} className={`${td} text-right`}>{r.dq[d] === null ? <span className="text-slate-300">–</span> : fmtQty(r.dq[d])}</td>)}
                 </tr>
               );
             })}
           </tbody>
         </table>
       </div>
-      <Pager page={page} pageSize={PAGE_SIZE} total={total} hrefFor={(p) => basePath + qs({ month, view: view === "4h" ? "4h" : undefined }, { page: p })} />
+      <Pager page={page} pageSize={PAGE_SIZE} total={total} hrefFor={(p) => basePath + qs({ month }, { page: p })} />
     </div>
   );
-}
-
-/** The six 4-hour slots of the required date: from the plan file, else the day qty split evenly. */
-function slotQty(r: PlanRow): (number | null)[] {
-  const given = r.sq ?? [];
-  if (given.some((q) => q !== null)) return given.map((q) => (q === null ? 0 : Number(q)));
-  return r.dq[0] === null ? Array(SLOTS).fill(null) : splitSixSlots(Number(r.dq[0]));
 }
 
 type PlanRec = Awaited<ReturnType<typeof prisma.production_plan.findMany>>[number];

@@ -30,12 +30,9 @@ const REQUIRED: Field[] = ["sno", "date", "plant", "shop", "material", "descript
 const LABEL: Record<Field, string> = {
   sno: "S.No", date: "Required Date", plant: "Plant", shop: "Shop", material: "Material", description: "Part Description", qty: "Requirement Qty",
 };
-// Optional 4-hour plan: six slot columns for the required date, from 12 AM
-// ("00-04", "00:00-04:00", "00:00 - 04:00", or T01..T06 / Slot 1..Slot 6).
-const SLOT_HEADERS = Array.from({ length: 6 }, (_, i) => {
-  const a = String(i * 4).padStart(2, "0"), b = String(i * 4 + 4).padStart(2, "0");
-  return [`${a}-${b}`, `${a}:00-${b}:00`, `${a}:00 - ${b}:00`, `${a} - ${b}`, `${a}–${b}`, `${a}:00–${b}:00`, `t${String(i + 1).padStart(2, "0")}`, `slot ${i + 1}`, `slot${i + 1}`];
-});
+// Optional 4-hour plan column: quantity per 4-hour slot of the required date (the day starts 12 AM).
+// Left blank, it is the day qty / 6 rounded up.
+const FOUR_HOUR_HEADERS = ["4-hour plan", "4 hour plan", "4hr plan", "4-hr plan", "4 hrs plan", "4-hrs plan", "four hour plan"];
 
 type Status = "VALID" | "REJECTED" | "DUPLICATE";
 type Staged = {
@@ -48,7 +45,7 @@ type Staged = {
   qty: number | null;
   status: Status;
   error: string | null;
-  slots: number[] | null;
+  fourHour: number | null;
   sno: number | null;
   allocations?: { allocation_id: string; share: number }[];
 };
@@ -110,13 +107,11 @@ async function readRows(buf: Buffer) {
   if (missing.length) {
     throw new Error(`Missing column${missing.length > 1 ? "s" : ""}: ${missing.map((m) => LABEL[m]).join(", ")}. Use the template headings in row 1.`);
   }
-  const slotCols = SLOT_HEADERS.map((names) => head.findIndex((h) => names.includes(h)));
-  const slotsPresent = slotCols.filter((i) => i >= 0).length;
-  if (slotsPresent > 0 && slotsPresent < 6) throw new Error("Missing column: the 4-hour plan needs all six slot columns 00-04, 04-08, 08-12, 12-16, 16-20 and 20-24 (or leave all six out).");
+  const fourHourCol = head.findIndex((h) => FOUR_HOUR_HEADERS.includes(h));
   const rows = data.slice(1)
     .map((r, i) => ({ r, n: i + 2 }))
     .filter(({ r }) => r.some((c) => c !== null && c !== undefined && String(c).trim() !== ""));
-  return { rows, col: col as Record<Field, number>, slotCols: slotsPresent ? slotCols : null, head: data[0].map((h) => String(h ?? "")) };
+  return { rows, col: col as Record<Field, number>, fourHourCol: fourHourCol >= 0 ? fourHourCol : null, head: data[0].map((h) => String(h ?? "")) };
 }
 
 export async function importProductionPlan(opts: {
@@ -184,17 +179,13 @@ export async function importProductionPlan(opts: {
     else if (seenSno.has(String(snoRaw))) errs.push(`S.No ${snoRaw} is repeated (also row ${seenSno.get(String(snoRaw))})`);
     else seenSno.set(String(snoRaw), n);
     if (!desc) errs.push("Part Description is missing");
-    let slots: number[] | null = null;
-    if (parsed.slotCols) {
-      const vals = parsed.slotCols.map((i) => r[i]);
-      if (vals.some((v) => v !== null && v !== undefined && String(v).trim() !== "")) {
-        const nums = vals.map(toQty);
-        if (nums.some((q) => q === null || q < 0)) errs.push("The six 4-hour slots must all be numbers, 0 or more (or all blank)");
-        else {
-          slots = nums as number[];
-          const sum = slots.reduce((a, b) => a + b, 0);
-          if (qty !== null && Math.abs(sum - qty) > 0.001) errs.push(`The 4-hour slots add up to ${sum}, not the Requirement Qty ${qty}`);
-        }
+    let fourHour: number | null = null;
+    if (parsed.fourHourCol !== null) {
+      const v = r[parsed.fourHourCol];
+      if (v !== null && v !== undefined && String(v).trim() !== "") {
+        fourHour = toQty(v);
+        if (fourHour === null || fourHour < 0) { errs.push("4-Hour Plan must be a number, 0 or more (or blank)"); fourHour = null; }
+        else if (qty !== null && fourHour > qty) errs.push(`4-Hour Plan ${fourHour} is more than the Requirement Qty ${qty}`);
       }
     }
     if (!date) errs.push("Required Date is missing or not a date");
@@ -230,7 +221,7 @@ export async function importProductionPlan(opts: {
     staged.push({
       rowNumber: n, raw, material: matNo?.slice(0, 40) ?? null, plant: plant?.slice(0, 10) ?? null,
       shop: shopId ? shopCode.get(shopId)!.shop_code : shopIn?.slice(0, 20) ?? null,
-      date, qty: qty !== null && qty >= 0 && qty <= 1e12 ? qty : null, status, error: errs.join("; ").slice(0, 1000) || null, allocations: allocs, slots, sno: snoRaw,
+      date, qty: qty !== null && qty >= 0 && qty <= 1e12 ? qty : null, status, error: errs.join("; ").slice(0, 1000) || null, allocations: allocs, fourHour, sno: snoRaw,
     });
   }
 
@@ -337,20 +328,19 @@ export async function importProductionPlan(opts: {
         FROM unnest(${part.map((l) => l.alloc)}::text[], ${part.map((l) => l.d)}::text[], ${part.map((l) => l.q)}::text[], ${part.map((l) => l.key)}::text[])
              AS r(a, d, q, k)`;
     }
-    // 4-hour plan: slot quantities given in the file (six slots of the required date, from 12 AM), split by supply share like the day qty.
+    // 4-hour plan: quantity per 4-hour slot, the same for each of the six slots of the day; split by supply share.
     const slotRows: { alloc: string; d: string; seq: number; q: string }[] = [];
     for (const s of staged) {
-      if (!s.slots) continue;
+      if (s.fourHour === null) continue;
       const al = s.allocations!;
-      s.slots.forEach((sq, k) => {
-        let left = sq;
-        al.forEach((a, i) => {
-          let q = i === al.length - 1 ? left : Number.isInteger(sq) ? Math.round((sq * a.share) / 100) : Math.round(sq * a.share * 10) / 1000;
-          q = Math.round(q * 1000) / 1000;
-          left -= q;
-          slotRows.push({ alloc: a.allocation_id, d: s.date!, seq: k + 1, q: String(q) });
-        });
+      let left = s.fourHour;
+      const perAlloc = al.map((a, i) => {
+        let q = i === al.length - 1 ? left : Number.isInteger(s.fourHour!) ? Math.round((s.fourHour! * a.share) / 100) : Math.round(s.fourHour! * a.share * 10) / 1000;
+        q = Math.round(q * 1000) / 1000;
+        left -= q;
+        return q;
       });
+      for (let seq = 1; seq <= 6; seq++) al.forEach((a, i) => slotRows.push({ alloc: a.allocation_id, d: s.date!, seq, q: String(perAlloc[i]) }));
     }
     for (let i = 0; i < slotRows.length; i += 5000) {
       const part = slotRows.slice(i, i + 5000);

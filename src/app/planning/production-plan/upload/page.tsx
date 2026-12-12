@@ -26,7 +26,8 @@ export default async function Page() {
         <Card title="File format">
           <ul className="list-disc space-y-1 pl-4 text-sm text-slate-600">
             <li>First sheet, headings in row 1. Mandatory: <b>S.No, Required Date, Plant, Shop, Material, Part Description, Requirement Qty</b>.</li>
-            <li>4-hour plan (optional): six columns <b>00:00-04:00 … 20:00-24:00</b> with the quantity per slot from 12 AM. They must add up to the day qty; if left blank the day qty is split evenly.</li>
+            <li>Material is the 6-digit material number, e.g. 100001.</li>
+            <li><b>4-Hour Plan</b> (optional): quantity to supply in each 4-hour slot of the day, from 12 AM. If blank it is the day qty ÷ 6, rounded up.</li>
             <li>One month per file. The month picks the plan, e.g. Jan 2027 → PLAN-2027-01.</li>
             <li>Qty is the whole-material demand; dual-sourced parts are split by supply share.</li>
             <li>If any row is wrong nothing is published.</li>
