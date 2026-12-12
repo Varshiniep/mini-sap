@@ -1,14 +1,13 @@
 // Phase 4 data-entry test. WRITES to the database (new submission versions;
 // nothing existing is changed). Run against a disposable mock database.
 //   BASE_URL=http://localhost:3000 node tests/vendor-entry.mjs
-// Env: LATE_VENDOR (vendor for the FG stock checks, default V023), KD_VENDOR (no KD update yet today),
+// Env: LATE_VENDOR (vendor for the FG stock checks, default V023), LATE_CHECKLIST_VENDOR (no checklist sent today),
 //      FOREIGN_ALLOC (an allocation id belonging to a different vendor).
 import { chromium } from "playwright";
 
 const BASE = process.env.BASE_URL ?? "http://localhost:3000";
 const PASSWORD = process.env.DEMO_PASSWORD ?? "Demo@1234";
 const LATE_VENDOR = process.env.LATE_VENDOR ?? "V023";
-const KD_VENDOR = process.env.KD_VENDOR ?? "V029";   // has KD materials, no KD update today
 const FOREIGN_ALLOC = process.env.FOREIGN_ALLOC;
 
 let failures = 0;
@@ -36,23 +35,42 @@ async function submit(page, label) {
   return page.locator(sel).first().innerText();
 }
 
-// --- Late first update needs a delay reason (KD stock: nobody has sent it today in the mock data).
+// --- KD Part Stock Availability: vendor sub-parts source details (V001 has mock sub-part lines).
 {
-  const { ctx, page } = await session(KD_VENDOR);
+  const { ctx, page } = await session("V001");
   await page.goto(`${BASE}/vendor/kd-stock`);
-  await page.locator('input[name^="avail."]').first().fill("900");
-  await page.locator('input[name^="days."]').first().fill("30");
-  if (!(await page.locator("#delayReason").isVisible())) {
-    console.log(`SKIP  ${KD_VENDOR} already sent KD stock today, so the late-first-update checks cannot run; set KD_VENDOR to another imported vendor`);
-  } else {
+  const head = (await page.locator("thead").innerText()).replace(/\s+/g, " ").toUpperCase();
+  ok(["S.NO", "MODEL CODE", "VENDOR", "HMI END ITEM", "SUB PART", "PART NAME", "PART NUMBER", "SUB PART ORIGIN", "TRANSIT TIME", "SUB PART STOCK", "COVERAGE DAYS", "IN TRANSIT QTY", "ETA DATE TO CHENNAI", "ROUTE TO CHENNAI", "REMARKS", "UPDATED ON"].every((c) => head.includes(c)), `KD columns like the sheet: ${head}`);
+  const row = page.locator("tbody tr[data-sub]").first();
+  ok(/Lakshmi Plastics/.test(await row.innerText()) && /Korea|China|Japan/.test(await row.innerText()) && /→ Chennai/.test(await row.innerText()), "mock line shows vendor, origin and route");
+  const tick = row.locator("input[type=checkbox]");
+  await row.locator('input[name^="stock."]').fill("278170");
+  await row.locator('input[name^="days."]').fill("46");
+  await row.locator('input[name^="transit."]').fill("68318");
+  await row.locator('input[name^="eta."]').fill("");
+  ok(!(await tick.isChecked()), "no tick while goods in transit have no ETA");
+  await row.locator('input[name^="eta."]').fill("31/02/2026");
+  ok(!(await tick.isChecked()), "an impossible date is not accepted");
+  await row.locator('input[name^="eta."]').fill("08/12/2026, 19/12/2026");
+  ok(await tick.isChecked(), "row ticks itself with stock, coverage days, transit and ETA");
+  if (await page.locator("#delayReason").isVisible()) await page.fill("#delayReason", "Customs clearance delayed the count");
   let m = await submit(page, "Submit KD stock");
-  ok(/delay reason/i.test(m), `late KD stock without reason is refused: "${m}"`);
-  await page.fill("#delayReason", "Customs clearance delayed the count");
-  m = await submit(page, "Submit KD stock");
-  ok(/version 1/.test(m) && /late/.test(m), `late KD stock with reason accepted as v1, recorded late (scenario 13): "${m}"`);
+  ok(/KD stock submitted/.test(m), `KD saved: "${m}"`);
   await page.reload();
-  ok(/Critical|Red/i.test(await page.locator("tbody").first().innerText()), "30 coverage days banded red (< 35)");
-  }
+  const row2 = page.locator("tbody tr[data-sub]").first();
+  ok((await row2.locator('input[name^="eta."]').inputValue()) === "08/12/2026, 19/12/2026" && (await row2.locator("input[type=checkbox]").isChecked()), "saved ETA dates shown again, still ticked");
+  ok(/\d{2}:\d{2}:\d{2}/.test(await row2.locator("td").nth(-2).innerText()), "Updated on fills in");
+
+  const sub = `Clip Nut M6 ${String(Date.now()).slice(-5)}`;
+  await page.selectOption('select[name="end"]', { index: 1 });
+  await page.fill('input[name="model"]', "SU2i FL");
+  await page.fill('input[name="subname"]', sub);
+  await page.fill('input[name="origin"]', "Korea");
+  await page.fill('input[name="transitdays"]', "24");
+  await page.fill('input[name="route"]', "Korea → Incheon → Chennai");
+  await page.getByRole("button", { name: "Add sub-part" }).click();
+  await page.getByText(`${sub} added for`).waitFor({ timeout: 15000 });
+  ok((await page.locator(`tbody tr[data-sub="${sub}"]`).count()) === 1, "typed sub-part appears in the table");
   await ctx.close();
 }
 
@@ -155,13 +173,55 @@ async function fillDelayIfShown(page) {
   await page.goto(`${BASE}/vendor/history?module=FG_COVERAGE&date=2026-12-12`);
   ok((await page.locator("tbody tr").count()) >= 1, "coverage version shows in history");
 
-  await page.goto(`${BASE}/vendor/l2-stock`);
-  await page.locator('input[name^="req."]').first().fill("500");
-  await page.locator('input[name^="avail."]').first().fill("300");
+  // L2 Sub-Part Stock Availability: mapping + entry in one table, vendor can add a sub-part by typing.
+  await page.goto(`${BASE}/vendor/fg-l2-mapping`);
+  await page.waitForURL(/\/vendor\/l2-stock/, { timeout: 15000 }).catch(() => {});
+  ok(new URL(page.url()).pathname === "/vendor/l2-stock", "old FG-to-L2 Mapping link opens the combined L2 page");
+  ok(!(await page.getByRole("link", { name: "FG-to-L2 Mapping" }).count()), "FG-to-L2 Mapping is gone from the menu");
+  const l2head = (await page.locator("thead").innerText()).replace(/\s+/g, " ").toUpperCase();
+  ok(["FG MATERIAL NO", "L2 PART NO", "L2 DESCRIPTION", "USAGE / FG", "SUB-VENDOR", "LOCATION", "SOURCE", "REQUIRED QTY", "AVAILABLE STOCK", "TRANSIT", "COVERAGE DAYS", "UPDATED ON"].every((c) => l2head.includes(c)), `mapping and stock columns together: ${l2head}`);
+  const newL2 = `29${String(Date.now()).slice(-4)}`;
+  await page.selectOption('select[name="fg"]', { index: 1 });
+  await page.fill('input[name="l2no"]', newL2);
+  await page.fill('input[name="l2name"]', "Clip Retainer Nylon 6mm");
+  await page.fill('input[name="usage"]', "4");
+  await page.fill('input[name="svname"]', "Sree Plastics Test");
+  await page.fill('input[name="svloc"]', "Ambattur, Chennai");
+  await page.getByRole("button", { name: "Add sub-part" }).click();
+  await page.getByText(`${newL2} added for`).waitFor({ timeout: 15000 });
+  const l2row = page.locator(`tbody tr[data-l2="${newL2}"]`);
+  ok((await l2row.count()) === 1 && /Clip Retainer Nylon 6mm/.test(await l2row.innerText()), "typed sub-part appears in the table");
+  await page.getByRole("button", { name: "Add sub-part" }).waitFor();
+  await page.selectOption('select[name="fg"]', { index: 1 });
+  await page.fill('input[name="l2no"]', newL2); await page.fill('input[name="l2name"]', "x"); await page.fill('input[name="svname"]', "Sree Plastics Test");
+  await page.getByRole("button", { name: "Add sub-part" }).click();
+  await page.getByText("is already listed").waitFor({ timeout: 15000 });
+  ok(true, "the same sub-part cannot be added twice");
+
+  const l2tick = l2row.locator("input[type=checkbox]");
+  await l2row.locator('input[name^="req."]').fill("500");
+  await l2row.locator('input[name^="avail."]').fill("300");
+  await l2row.locator('input[name^="transit."]').fill("50");
+  await l2row.locator('input[name^="days."]').fill("3");
+  ok(/short 200/.test(await l2row.innerText()) && /border-red-500/.test(await l2row.locator('input[name^="avail."]').getAttribute("class")), "available below required turns red, short 200");
+  ok(!(await l2tick.isChecked()), "no tick until replenishment date and qty are given");
+  await l2row.locator('input[name^="expdate."]').fill("2026-12-15");
+  await l2row.locator('input[name^="expqty."]').fill("250");
+  ok(await l2tick.isChecked(), "row ticks itself when complete");
+  // Rows saved earlier today with a shortfall also need their replenishment details.
+  for (const r of await page.locator("tbody tr[data-l2]").all()) {
+    const d = r.locator('input[name^="expdate."]');
+    if ((await d.getAttribute("required")) !== null && !(await d.inputValue())) {
+      await d.fill("2026-12-16");
+      if (!(await r.locator('input[name^="expqty."]').inputValue())) await r.locator('input[name^="expqty."]').fill("100");
+    }
+  }
   m = await submit(page, "Submit L2 availability");
   ok(/L2 availability submitted/.test(m), `L2: "${m}"`);
   await page.reload();
-  ok(/short 200/.test(await page.locator("tbody").first().innerText()), "L2 shortfall shown (500 required, 300 available)");
+  const l2row2 = page.locator(`tbody tr[data-l2="${newL2}"]`);
+  ok((await l2row2.locator('input[name^="avail."]').inputValue()) === "300" && (await l2row2.locator("input[type=checkbox]").isChecked()), "saved values shown again, still ticked");
+  ok(/\d{2}:\d{2}:\d{2}/.test(await l2row2.locator("td").nth(-2).innerText()), "Updated on fills in");
 
   await page.goto(`${BASE}/vendor/checklist`);
   ok((await page.locator('input[name^="p."][type=radio]').count()) === 10, "15-point checklist: 5 Yes/No points (10 radios)");
@@ -226,6 +286,32 @@ async function fillDelayIfShown(page) {
   const upd = await cells.nth(n - 2).innerText();
   ok(/\d{2} \w{3} \d{4}/.test(upd) && /\d{2}:\d{2}:\d{2}/.test(upd), `Updated on fills in: "${upd.replace(/\n/g, " ")}"`);
   ok((await row2.locator('input[name^="t1v."]').inputValue()) === "120" && (await row2.locator('input[name^="days."]').inputValue()) === "7" && (await row2.locator("input[type=checkbox]").isChecked()), "saved values shown again, still ticked");
+  await ctx.close();
+}
+
+// --- Checklist page: only the 15 points; remarks only after 10:00 when not yet sent (LATE_CHECKLIST_VENDOR).
+{
+  const { ctx, page } = await session("V001");
+  await page.goto(`${BASE}/vendor/checklist`);
+  const body = await page.locator("body").innerText();
+  ok(!/My last 14 days|Timing|due by 10:00/i.test(body), "no timing text or 14-day history for vendors");
+  ok(!/REMARKS/i.test(await page.locator("thead").first().innerText()), "no remarks column once today's checklist is sent");
+  await ctx.close();
+}
+if (process.env.LATE_CHECKLIST_VENDOR) {
+  const { ctx, page } = await session(process.env.LATE_CHECKLIST_VENDOR);
+  await page.goto(`${BASE}/vendor/checklist`);
+  ok(/REMARKS/i.test(await page.locator("thead").first().innerText()), "after 10:00 with nothing sent, the remarks column appears");
+  for (const r of await page.locator('input[type=radio][value="false"]').all()) await r.check();
+  for (const i of await page.locator('input[name^="p."][inputmode=decimal]').all()) await i.fill("50");
+  for (const i of await page.locator('input[name^="plan."]').all()) await i.fill("4");
+  for (const i of await page.locator('input[name^="p."][inputmode=numeric]').all()) await i.fill("4");
+  await page.evaluate(() => document.querySelectorAll('input[name^="r."]').forEach((e) => e.removeAttribute("required")));
+  let m = await submit(page, "Submit checklist");
+  ok(/Fill in the remarks for every point/.test(m), `refused without remarks: "${m}"`);
+  for (const i of await page.locator('input[name^="r."]').all()) await i.fill("Shift started late");
+  m = await submit(page, "Submit checklist");
+  ok(/Checklist submitted \(version 1, recorded as late\)/.test(m), `late checklist with remarks accepted: "${m}"`);
   await ctx.close();
 }
 

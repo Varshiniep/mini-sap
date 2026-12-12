@@ -60,6 +60,7 @@ export type L2Map = {
   location: string | null;
   source_type: string;
   usage_qty_per_fg: Prisma.Decimal;
+  vendor_fg_part_number: string | null;
   plan_line_id: string | null;
   three_day_qty: Prisma.Decimal | null;
 };
@@ -69,7 +70,7 @@ export async function l2Mappings(vendorId: string, date: string) {
   return prisma.$queryRaw<L2Map[]>`
     SELECT mp.mapping_id, mp.mapping_code, p.plant_code, s.shop_name, fm.material_number AS fg_number, fm.material_name AS fg_name,
            lm.material_number AS l2_number, lm.material_name AS l2_name, sv.sub_vendor_code, sv.sub_vendor_name,
-           COALESCE(mp.location, sv.location) AS location, mp.source_type, mp.usage_qty_per_fg,
+           COALESCE(mp.location, sv.location) AS location, mp.source_type, mp.usage_qty_per_fg, mp.vendor_fg_part_number,
            f.plan_line_id, f.three_day_qty
     FROM core.fg_l2_mapping mp
     JOIN core.vendor_material_allocation a ON a.allocation_id = mp.fg_allocation_id

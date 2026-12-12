@@ -1,64 +1,83 @@
 import { Prisma } from "@/generated/prisma/client";
 import { requireRole } from "@/lib/dal";
+import { prisma } from "@/lib/db";
 import { businessToday } from "@/lib/scope";
-import { l2Mappings, latestToday } from "@/lib/vendor-data";
+import { fgRows, l2Mappings, latestToday } from "@/lib/vendor-data";
 import { lateness } from "@/lib/submissions";
-import { SubmitForm, NumInput } from "@/components/submit-form";
-import { PageHeader, Note, Badge } from "@/components/ui";
-import { fmtDate, fmtDateTime, fmtQty } from "@/lib/format";
-import { submitL2Stock } from "./actions";
+import { SubmitForm } from "@/components/submit-form";
+import { PageHeader, Note } from "@/components/ui";
+import { fmtDate, fmtDateTime } from "@/lib/format";
+import { addL2Mapping, submitL2Stock } from "./actions";
+import { L2Table, type L2TableRow } from "./l2-table";
+import { AddMapping } from "./add-mapping";
 
-type Last = { required_qty: Prisma.Decimal | null; available_stock_qty: Prisma.Decimal | null; transit_qty: Prisma.Decimal | null; expected_replenishment_date: Date | null; version_no: number };
-const th = "whitespace-nowrap px-2 py-2 text-left text-xs font-semibold uppercase tracking-wide text-slate-500";
-const td = "whitespace-nowrap px-2 py-1.5 text-sm text-slate-700";
+type Last = {
+  required_qty: Prisma.Decimal | null; available_stock_qty: Prisma.Decimal | null; transit_qty: Prisma.Decimal | null;
+  expected_replenishment_date: Date | null; expected_replenishment_qty: Prisma.Decimal | null; vendor_reported_coverage_days: Prisma.Decimal | null;
+};
+const IST = "Asia/Kolkata";
+const n = (v: unknown) => (v === null || v === undefined ? null : Number(v));
 
 export default async function Page() {
   const s = await requireRole("VENDOR");
   const date = businessToday();
-  const [maps, last, late] = await Promise.all([
+  const [maps, last, late, fgs, saved] = await Promise.all([
     l2Mappings(s.vendorId!, date),
     latestToday<Last>("l2_stock_position", "mapping_id", s.vendorId!, date),
     lateness(s.vendorId!, "L2_STOCK", date),
+    fgRows(s.vendorId!, date),
+    prisma.$queryRaw<{ mapping_id: string; at: Date }[]>`
+      SELECT x.mapping_id, max(s.submitted_at) AS at FROM vendor_ops.l2_stock_position x
+      JOIN vendor_ops.vendor_submission s ON s.submission_id = x.submission_id
+      WHERE x.vendor_id = ${s.vendorId}::uuid AND s.status IN ('SUBMITTED','VALIDATED') GROUP BY 1`,
   ]);
+  const savedBy = new Map(saved.map((x) => [x.mapping_id, x.at]));
+  const rows: L2TableRow[] = maps.map((m) => {
+    const l = last.get(m.mapping_id);
+    const at = savedBy.get(m.mapping_id) ?? null;
+    const days = n(l?.vendor_reported_coverage_days);
+    return {
+      mappingId: m.mapping_id,
+      plantCode: m.plant_code,
+      shopName: m.shop_name,
+      fgNumber: m.fg_number,
+      fgName: m.fg_name,
+      vendorFgPart: m.vendor_fg_part_number,
+      l2Number: m.l2_number,
+      l2Name: m.l2_name,
+      usage: Number(m.usage_qty_per_fg),
+      subVendor: m.sub_vendor_name,
+      location: m.location,
+      source: m.source_type,
+      reference: m.three_day_qty !== null ? Math.round(Number(m.three_day_qty) * Number(m.usage_qty_per_fg)) : null,
+      req: n(l?.required_qty),
+      avail: n(l?.available_stock_qty),
+      transit: n(l?.transit_qty),
+      expDate: l?.expected_replenishment_date ? l.expected_replenishment_date.toISOString().slice(0, 10) : null,
+      expQty: n(l?.expected_replenishment_qty),
+      days: days !== null && Number.isInteger(days) ? days : null,
+      updatedOn: at ? at.toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric", timeZone: IST }) : null,
+      updatedTime: at ? at.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", second: "2-digit", timeZone: IST }) : null,
+    };
+  });
+  const version = rows.map((r) => `${r.mappingId}${r.updatedTime ?? ""}`).join("|");
+  const fgOptions = fgs.map((f) => ({ id: f.allocation_id, label: `${f.material_number} · ${f.material_name} (${f.plant_code} ${f.shop_name})` }));
+
   return (
     <div className="space-y-4">
-      <PageHeader title="L2 Sub-Part Stock Availability" subtitle={`Reporting date ${fmtDate(date)} · mapped L2 parts and sub-vendors are filled in from FG-to-L2 Mapping`} />
-      <Note>Enter the L2 requirement yourself. The &quot;reference&quot; column (FG three-day requirement × usage per FG) is shown only for guidance and is not copied into your figures. Transit stays separate from available stock.</Note>
-      {maps.length === 0 ? <Note>No L2 sub-parts are mapped to your materials.</Note> : (
+      <PageHeader title="L2 Sub-Part Stock Availability" subtitle={`Reporting date ${fmtDate(date)} · your FG-to-L2 sub-parts and today's stock in one place`} />
+      {late.late && <Note>The due time has passed and you have not sent this update today, so a delay reason is required.</Note>}
+      {rows.length === 0 ? <Note>No L2 sub-parts yet. Add your first one below.</Note> : (
         <SubmitForm action={submitL2Stock} late={late.late} dueLabel={late.dueAt ? `${fmtDateTime(late.dueAt).split(", ")[1]} due time` : undefined} submitLabel="Submit L2 availability">
-          <div className="overflow-x-auto rounded-lg border border-slate-200 bg-white">
-            <table className="min-w-full divide-y divide-slate-200">
-              <thead className="bg-slate-50"><tr>
-                <th className={th}>Plant / Shop</th><th className={th}>FG material</th><th className={th}>L2 material</th><th className={th}>Sub-vendor</th><th className={th}>Source</th><th className={th}>Reference</th>
-                <th className={th}>Required</th><th className={th}>Available</th><th className={th}>Transit</th><th className={th}>Exp. replen. date</th><th className={th}>Exp. replen. qty</th><th className={th}>Coverage days</th><th className={th}>Remarks</th><th className={th}>Last today</th>
-              </tr></thead>
-              <tbody className="divide-y divide-slate-100">
-                {maps.map((m) => {
-                  const l = last.get(m.mapping_id);
-                  const short = l && l.required_qty !== null && l.available_stock_qty !== null ? Number(l.required_qty) - Number(l.available_stock_qty) : null;
-                  return (
-                    <tr key={m.mapping_id}>
-                      <td className={td}>{m.plant_code} · {m.shop_name}</td>
-                      <td className={td}><span className="font-mono text-xs">{m.fg_number}</span> · {m.fg_name}</td>
-                      <td className={td}><span className="font-mono text-xs">{m.l2_number}</span> · {m.l2_name}</td>
-                      <td className={td}>{m.sub_vendor_code} · {m.sub_vendor_name}<div className="text-xs text-slate-400">{m.location}</div></td>
-                      <td className={td}>{m.source_type}</td>
-                      <td className={`${td} text-right text-xs text-slate-400 tabular-nums`}>{m.three_day_qty !== null ? fmtQty(Number(m.three_day_qty) * Number(m.usage_qty_per_fg)) : ""}</td>
-                      {(["req", "avail", "transit"] as const).map((f) => <td key={f} className={td}><NumInput name={`${f}.${m.mapping_id}`} /></td>)}
-                      <td className={td}><input type="date" name={`expdate.${m.mapping_id}`} className="rounded border border-slate-300 px-1 py-1 text-sm" /></td>
-                      {(["expqty", "days"] as const).map((f) => <td key={f} className={td}><NumInput name={`${f}.${m.mapping_id}`} /></td>)}
-                      <td className={td}><input name={`remarks.${m.mapping_id}`} maxLength={1000} className="w-36 rounded border border-slate-300 px-2 py-1 text-sm" /></td>
-                      <td className={`${td} text-xs`}>
-                        {l ? <>v{l.version_no} · req {fmtQty(l.required_qty)} · avail {fmtQty(l.available_stock_qty)} {short !== null && short > 0 ? <Badge tone="red">short {fmtQty(short)}</Badge> : short !== null ? <Badge tone="green">ok</Badge> : null}</> : <Badge tone="grey">Pending</Badge>}
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
+          <Note>
+            Type today&apos;s required quantity, available stock, transit and coverage days (whole days) for each sub-part. The grey reference figure (FG 3-day plan × usage) is only a guide.
+            If available stock is below the requirement, the box turns red and the expected replenishment date and quantity are needed.
+            Updated on fills in by itself when you save, and the tick appears when the row is complete. Leave a whole row blank to skip it.
+          </Note>
+          <L2Table key={version} rows={rows} />
         </SubmitForm>
       )}
+      {fgOptions.length > 0 && <AddMapping action={addL2Mapping} fgOptions={fgOptions} />}
     </div>
   );
 }
