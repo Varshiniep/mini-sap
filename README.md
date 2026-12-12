@@ -62,6 +62,7 @@ npm run typecheck
 npm run lint
 npm run build && npm start      # then, in another terminal:
 npm run test:smoke              # Playwright: every built screen + access rules (needs Google Chrome)
+node tests/vendor-entry.mjs     # phase 4 data entry; WRITES new submissions, use a disposable database
 ```
 
 ## Project layout

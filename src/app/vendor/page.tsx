@@ -7,6 +7,11 @@ import { loadVendorProfile } from "@/components/screens/vendor-detail";
 import { ComplianceBadge, MODULES, MODULE_LABEL, moduleSubmissions } from "@/components/screens/compliance";
 import { VENDOR_CATEGORY_LABEL, fmtDate, fmtDateTime, fmtQty } from "@/lib/format";
 
+const MODULE_HREF: Record<string, string> = {
+  FG_STOCK: "/vendor/fg-stock?tab=stock", FG_COVERAGE: "/vendor/fg-stock?tab=coverage", ROLLING_PLAN: "/vendor/fg-stock?tab=rolling",
+  L2_STOCK: "/vendor/l2-stock", KD_STOCK: "/vendor/kd-stock", CHECKLIST: "/vendor/checklist",
+};
+
 export default async function VendorDashboard() {
   const s = await requireRole("VENDOR");
   const today = businessToday();
@@ -52,7 +57,7 @@ export default async function VendorDashboard() {
               const at = mine.get(m);
               return (
                 <li key={m} className="flex items-center justify-between py-2">
-                  <span>{MODULE_LABEL[m]}</span>
+                  <Link className="text-brand-600 hover:underline" href={MODULE_HREF[m]}>{MODULE_LABEL[m]}</Link>
                   {at ? <Badge tone="green">Updated {fmtDateTime(at).split(", ")[1]}</Badge> : <Badge tone="grey">Pending</Badge>}
                 </li>
               );
@@ -85,7 +90,7 @@ export default async function VendorDashboard() {
         <ul className="divide-y divide-slate-100 text-sm">
           {recent.map((r) => (
             <li key={r.submission_id} className="flex justify-between py-2">
-              <span>{MODULE_LABEL[r.module_code]} · {fmtDate(r.reporting_date)} · v{r.version_no}{r.is_late && <span className="ml-2 text-amber-700">late</span>}</span>
+              <Link className="hover:underline" href={`/vendor/history/${r.submission_id}`}>{MODULE_LABEL[r.module_code]} · {fmtDate(r.reporting_date)} · v{r.version_no}{r.is_late && <span className="ml-2 text-amber-700">late</span>}</Link>
               <span className="text-slate-500">{fmtDateTime(r.submitted_at)}</span>
             </li>
           ))}

@@ -10,7 +10,7 @@ const OWN_VENDOR = process.env.OWN_VENDOR ?? "V001";       // assigned to MRP001
 const OTHER_VENDOR = process.env.OTHER_VENDOR ?? "V011";   // assigned to another MRP
 
 const ACCOUNTS = {
-  V001: ["/vendor", "/vendor/production-plan", "/vendor/production-plan?mode=compare&plan=PLAN-2026-12&version=2", "/vendor/fg-l2-mapping", "/vendor/profile", "/vendor/checklist"],
+  V001: ["/vendor", "/vendor/production-plan", "/vendor/production-plan?mode=compare&plan=PLAN-2026-12&version=2", "/vendor/fg-l2-mapping", "/vendor/profile", "/vendor/fg-stock?tab=stock", "/vendor/fg-stock?tab=coverage", "/vendor/fg-stock?tab=rolling", "/vendor/l2-stock", "/vendor/kd-stock", "/vendor/checklist", "/vendor/alerts", "/vendor/history", "/vendor/fg-coverage-report"],
   MRP001: ["/mrp", "/mrp/vendors", `/mrp/vendors/${OWN_VENDOR}`, "/mrp/production-plan", "/mrp/production-plan?mode=compare&plan=PLAN-2026-12&version=2", "/mrp/profile"],
   CHIEF01: ["/chief", "/chief/profile", "/chief/heatmap"],
   ADMIN01: ["/admin", "/admin/users", "/admin/mrps", "/admin/settings", "/admin/profile"],
