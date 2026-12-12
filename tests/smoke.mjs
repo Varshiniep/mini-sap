@@ -10,10 +10,14 @@ const OWN_VENDOR = process.env.OWN_VENDOR ?? "V001";       // assigned to MRP001
 const OTHER_VENDOR = process.env.OTHER_VENDOR ?? "V011";   // assigned to another MRP
 
 const ACCOUNTS = {
-  V001: ["/vendor", "/vendor/production-plan", "/vendor/production-plan?mode=compare&plan=PLAN-2026-12&version=2", "/vendor/fg-l2-mapping", "/vendor/profile", "/vendor/fg-stock?tab=stock", "/vendor/fg-stock?tab=coverage", "/vendor/fg-stock?tab=rolling", "/vendor/l2-stock", "/vendor/kd-stock", "/vendor/checklist", "/vendor/alerts", "/vendor/history", "/vendor/fg-coverage-report"],
-  MRP001: ["/mrp", "/mrp/vendors", `/mrp/vendors/${OWN_VENDOR}`, "/mrp/production-plan", "/mrp/production-plan?mode=compare&plan=PLAN-2026-12&version=2", "/mrp/profile"],
-  CHIEF01: ["/chief", "/chief/profile", "/chief/heatmap"],
-  ADMIN01: ["/admin", "/admin/users", "/admin/mrps", "/admin/settings", "/admin/profile"],
+  V001: ["/vendor", "/vendor/production-plan", "/vendor/production-plan?mode=compare&plan=PLAN-2026-12&version=2", "/vendor/fg-l2-mapping", "/vendor/profile", "/vendor/fg-stock?tab=stock", "/vendor/fg-stock?tab=coverage", "/vendor/fg-stock?tab=rolling", "/vendor/l2-stock", "/vendor/kd-stock", "/vendor/checklist", "/vendor/alerts", "/vendor/history", "/vendor/fg-coverage-report", "/vendor/fg-coverage-report?date=2026-12-11"],
+  MRP001: ["/mrp", "/mrp/vendors", `/mrp/vendors/${OWN_VENDOR}`, "/mrp/production-plan", "/mrp/production-plan?mode=compare&plan=PLAN-2026-12&version=2", "/mrp/profile",
+    "/mrp/coverage-status", `/mrp/coverage-status?vendor=${OWN_VENDOR}`, "/mrp/fg-monitoring", "/mrp/l2-monitoring", "/mrp/kd-monitoring",
+    "/mrp/checklist", `/mrp/checklist?vendor=${OWN_VENDOR}&date=2026-12-11`, "/mrp/alerts", "/mrp/alerts?open=1", "/mrp/followups", "/mrp/reports", "/mrp/history?days=30"],
+  CHIEF01: ["/chief", "/chief/profile", "/chief/heatmap", "/chief/heatmap?vendor=V005", "/chief/mrp-reports", "/chief/mrp-reports?mrp=MRP001&date=2026-12-11",
+    "/chief/consolidated", "/chief/checklist-alerts", "/chief/checklist-alerts?vendor=V005&date=2026-12-11", "/chief/plan-changes", "/chief/power-bi",
+    "/chief/management-reports", "/chief/vendor-analysis?days=60", "/chief/archive", "/chief/archive?type=MRP_DAILY&mrp=MRP002"],
+  ADMIN01: ["/admin", "/admin/users", "/admin/mrps", "/admin/settings", "/admin/profile", "/admin/roles", "/admin/audit", "/admin/audit?action=SUBMIT"],
   PLAN01: ["/planning", "/planning/vendors", `/planning/vendors/${OTHER_VENDOR}`, "/planning/materials", "/planning/materials?type=KD", "/planning/plants", "/planning/allocations", "/planning/assignments", "/planning/production-plan?date=2026-12-14"],
 };
 
@@ -60,9 +64,10 @@ for (const [id, paths] of Object.entries(ACCOUNTS)) {
   await page.goto(`${BASE}/admin/users`);
   ok(new URL(page.url()).pathname === "/mrp", "MRP001 opening /admin/users is redirected to /mrp");
   // Plan lines only show MRP001's vendors.
-  await page.goto(`${BASE}/mrp/production-plan?vendor=${OTHER_VENDOR}`);
-  const hidden = await page.getByText("No plan lines match").waitFor({ timeout: 10000 }).then(() => true, () => false);
-  ok(hidden, `MRP001 plan view hides ${OTHER_VENDOR}`);
+  await page.goto(`${BASE}/mrp/production-plan`);
+  await page.getByRole("columnheader", { name: "Vendor", exact: true }).waitFor({ timeout: 10000 }).catch(() => {});
+  const vendorCells = await page.locator("tbody tr td:nth-child(3)").allInnerTexts();
+  ok(vendorCells.length > 0 && !vendorCells.includes(OTHER_VENDOR), `MRP001 plan view hides ${OTHER_VENDOR}`);
   await ctx.close();
 }
 

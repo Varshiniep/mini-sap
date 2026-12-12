@@ -1,4 +1,4 @@
-// Production plan upload test. WRITES to the database (creates PLAN-2027-01 on first run).
+// Production plan screen + upload test. WRITES to the database (creates PLAN-2027-01 on first run).
 // Run against the mock database with the dev server up:
 //   BASE_URL=http://localhost:3000 PLAN_FILE=../schema/v5.1/Mock_Production_Plan_Jan2027.xlsx node tests/plan-upload.mjs
 import "dotenv/config";
@@ -57,16 +57,17 @@ async function upload(file, reason = "") {
 }
 
 let t = await upload(BAD_FILE);
-ok(/Nothing was published: 7 of 8 rows/.test(t), "file with errors: nothing published, 7 of 8 rows flagged");
-for (const want of ["Same date, plant, shop and material as row 2", "ZZ999 is not in the material master", "Requirement Date is missing or not a date",
-  'Shop "Body Shop" is not a shop of plant HFV3', 'Shop "Paint Shop" is not a shop of plant HFV1', "cannot be negative", "outside the plan month 2027-01"]) {
+ok(/Nothing was published: 11 of 12 rows/.test(t), "file with errors: nothing published, 11 of 12 rows flagged");
+for (const want of ["Same date, plant, shop and material as row 2", "ZZ999 is not in the material master", "Required Date is missing or not a date",
+  'Shop "Body Shop" is not a shop of plant HFV3', 'Shop "Paint Shop" is not a shop of plant HFV1', "cannot be negative", "outside the plan month 2027-01",
+  "S.No is missing", "Part Description is missing", "S.No 1 is repeated", "The 4-hour slots add up to 55, not the Requirement Qty 60"]) {
   ok(t.includes(want), `error listed: ${want}`);
 }
 
 t = await upload(PLAN_FILE);
 const first = /PLAN-2027-01 v1 is published/.test(t);
 ok(first || /PLAN-2027-01 already exists/.test(t), `mock plan upload: ${t.split("\n")[0]}`);
-if (first) ok(/10426 rows became 10452 plan lines/.test(t), "10,426 rows became 10,452 plan lines (M251 split 60/40 on 26 days)");
+if (first) ok(/10426 rows became 10452 plan lines and 62712 4-hour slot quantities/.test(t), "10,426 rows became 10,452 plan lines and 62,712 4-hour slot quantities (M251 split 60/40)");
 
 t = await upload(PLAN_FILE);
 ok(/already exists .*revision reason/.test(t), "same month again without a reason is refused");
@@ -79,18 +80,28 @@ if (process.env.PLAN_REVISION_FILE) {
   t = await upload(path.resolve(process.env.PLAN_REVISION_FILE), "Test revision: schedule change");
   ok(/PLAN-2027-01 v\d+ is published/.test(t), `revision upload: ${t.split("\n")[0]}`);
   await page.goto(`${BASE}/planning/production-plan?plan=PLAN-2027-01&mode=compare`);
-  ok(await page.getByText(/Showing requirement changes from version/).isVisible(), "compare versions shows the change");
+  ok(await page.getByText(/Showing requirement changes from version/).waitFor({ timeout: 30_000 }).then(() => true, () => false), "compare versions shows the change");
 }
 
-await page.goto(`${BASE}/planning/production-plan?plan=PLAN-2027-01`);
-ok(await page.getByText("PLAN-2027-01").first().isVisible(), "planning sees PLAN-2027-01");
+await page.goto(`${BASE}/planning/production-plan?month=2027-01`);
+ok(await page.getByRole("columnheader", { name: "Three-day plan" }).isVisible(), "planning sees the January plan with the three-day plan column");
+await page.goto(`${BASE}/planning/production-plan?month=2027-01&view=4h`);
+ok(await page.getByRole("columnheader", { name: "20–24" }).isVisible(), "4-hour plan tab shows the 20–24 slot");
 await ctx.close();
 
 {
   const { ctx, page } = await session("V001");
-  await page.goto(`${BASE}/vendor/production-plan?plan=PLAN-2027-01`);
+  await page.goto(`${BASE}/vendor/production-plan`);
   await page.getByRole("heading", { name: "Production Plan" }).waitFor();
-  ok(await page.getByText("Monthly production plan Jan 2027").isVisible(), "vendor V001 can view PLAN-2027-01");
+  for (const h of ["S.No", "Required date", "Plant", "Shop", "Material", "Part description", "Three-day plan", "D+0", "D+9"]) {
+    ok(await page.getByRole("columnheader", { name: h, exact: true }).count() === 1, `vendor plan column: ${h}`);
+  }
+  ok(await page.getByRole("columnheader", { name: "Vendor", exact: true }).count() === 0, "vendor plan has no Vendor column");
+  ok(await page.getByRole("button", { name: "Apply" }).count() === 0 && await page.getByText("Revision reason").count() === 0, "old filter bar and plan/version cards are gone");
+  ok(await page.getByRole("combobox").count() === 1, "only the Period dropdown is left");
+  await page.goto(`${BASE}/vendor/production-plan?month=2027-01`);
+  await page.getByRole("heading", { name: "Production Plan" }).waitFor();
+  ok(await page.getByRole("combobox").inputValue() === "2027-01", "vendor V001 can pick January 2027");
   ok(await page.locator("tbody tr").count() > 0, "vendor sees its own plan lines");
   ok(await page.getByText("View only.").isVisible(), "vendor screen says view only");
   await ctx.close();

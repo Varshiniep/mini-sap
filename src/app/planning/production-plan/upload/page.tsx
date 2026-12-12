@@ -25,7 +25,8 @@ export default async function Page() {
         <Card title="Upload" className="md:col-span-2"><UploadForm /></Card>
         <Card title="File format">
           <ul className="list-disc space-y-1 pl-4 text-sm text-slate-600">
-            <li>First sheet, headings in row 1: <b>Requirement Date, Plant, Shop, Material Number, Requirement Qty</b> (Material Description and UoM optional).</li>
+            <li>First sheet, headings in row 1. Mandatory: <b>S.No, Required Date, Plant, Shop, Material, Part Description, Requirement Qty</b>.</li>
+            <li>4-hour plan (optional): six columns <b>00:00-04:00 … 20:00-24:00</b> with the quantity per slot from 12 AM. They must add up to the day qty; if left blank the day qty is split evenly.</li>
             <li>One month per file. The month picks the plan, e.g. Jan 2027 → PLAN-2027-01.</li>
             <li>Qty is the whole-material demand; dual-sourced parts are split by supply share.</li>
             <li>If any row is wrong nothing is published.</li>

@@ -17,14 +17,25 @@ import { prisma } from "@/lib/db";
 export const MAX_ROWS = 50_000;
 
 const HEADERS = {
-  date: ["requirement date", "req date", "date"],
+  sno: ["s.no", "s no", "sno", "s.no.", "serial no", "serial number", "sl no", "sl.no"],
+  date: ["required date", "requirement date", "req date", "date"],
   plant: ["plant", "plant code"],
   shop: ["shop", "shop name", "shop code"],
-  material: ["material number", "material", "material no", "material code"],
-  description: ["material description", "description", "material name"],
-  qty: ["requirement qty", "requirement quantity", "qty", "quantity"],
+  material: ["material", "material number", "material no", "material code", "part number", "part no"],
+  description: ["part description", "part name", "material description", "description", "material name"],
+  qty: ["requirement qty", "required qty", "requirement quantity", "qty", "quantity", "day qty"],
 } as const;
 type Field = keyof typeof HEADERS;
+const REQUIRED: Field[] = ["sno", "date", "plant", "shop", "material", "description", "qty"];
+const LABEL: Record<Field, string> = {
+  sno: "S.No", date: "Required Date", plant: "Plant", shop: "Shop", material: "Material", description: "Part Description", qty: "Requirement Qty",
+};
+// Optional 4-hour plan: six slot columns for the required date, from 12 AM
+// ("00-04", "00:00-04:00", "00:00 - 04:00", or T01..T06 / Slot 1..Slot 6).
+const SLOT_HEADERS = Array.from({ length: 6 }, (_, i) => {
+  const a = String(i * 4).padStart(2, "0"), b = String(i * 4 + 4).padStart(2, "0");
+  return [`${a}-${b}`, `${a}:00-${b}:00`, `${a}:00 - ${b}:00`, `${a} - ${b}`, `${a}–${b}`, `${a}:00–${b}:00`, `t${String(i + 1).padStart(2, "0")}`, `slot ${i + 1}`, `slot${i + 1}`];
+});
 
 type Status = "VALID" | "REJECTED" | "DUPLICATE";
 type Staged = {
@@ -37,6 +48,8 @@ type Staged = {
   qty: number | null;
   status: Status;
   error: string | null;
+  slots: number[] | null;
+  sno: number | null;
   allocations?: { allocation_id: string; share: number }[];
 };
 
@@ -93,15 +106,17 @@ async function readRows(buf: Buffer) {
     const i = head.findIndex((h) => (HEADERS[f] as readonly string[]).includes(h));
     if (i >= 0) col[f] = i;
   }
-  const missing = (["date", "plant", "shop", "material", "qty"] as Field[]).filter((f) => col[f] === undefined);
+  const missing = REQUIRED.filter((f) => col[f] === undefined);
   if (missing.length) {
-    const names: Record<string, string> = { date: "Requirement Date", plant: "Plant", shop: "Shop", material: "Material Number", qty: "Requirement Qty" };
-    throw new Error(`Missing column${missing.length > 1 ? "s" : ""}: ${missing.map((m) => names[m]).join(", ")}. Use the template headings in row 1.`);
+    throw new Error(`Missing column${missing.length > 1 ? "s" : ""}: ${missing.map((m) => LABEL[m]).join(", ")}. Use the template headings in row 1.`);
   }
+  const slotCols = SLOT_HEADERS.map((names) => head.findIndex((h) => names.includes(h)));
+  const slotsPresent = slotCols.filter((i) => i >= 0).length;
+  if (slotsPresent > 0 && slotsPresent < 6) throw new Error("Missing column: the 4-hour plan needs all six slot columns 00-04, 04-08, 08-12, 12-16, 16-20 and 20-24 (or leave all six out).");
   const rows = data.slice(1)
     .map((r, i) => ({ r, n: i + 2 }))
     .filter(({ r }) => r.some((c) => c !== null && c !== undefined && String(c).trim() !== ""));
-  return { rows, col: col as Record<Field, number>, head: data[0].map((h) => String(h ?? "")) };
+  return { rows, col: col as Record<Field, number>, slotCols: slotsPresent ? slotCols : null, head: data[0].map((h) => String(h ?? "")) };
 }
 
 export async function importProductionPlan(opts: {
@@ -150,6 +165,7 @@ export async function importProductionPlan(opts: {
   // Row checks.
   const staged: Staged[] = [];
   const seen = new Map<string, number>();
+  const seenSno = new Map<string, number>();
   const months = new Map<string, number>();
   const { col } = parsed;
   for (const { r, n } of parsed.rows) {
@@ -161,7 +177,27 @@ export async function importProductionPlan(opts: {
     const shopIn = String(r[col.shop] ?? "").trim() || null;
     const matNo = String(r[col.material] ?? "").trim().toUpperCase() || null;
     const qty = toQty(r[col.qty]);
-    if (!date) errs.push("Requirement Date is missing or not a date");
+    const snoRaw = toQty(r[col.sno]);
+    const desc = String(r[col.description] ?? "").trim();
+    if (snoRaw === null) errs.push("S.No is missing or not a number");
+    else if (!Number.isInteger(snoRaw) || snoRaw < 1) errs.push("S.No must be a whole number from 1");
+    else if (seenSno.has(String(snoRaw))) errs.push(`S.No ${snoRaw} is repeated (also row ${seenSno.get(String(snoRaw))})`);
+    else seenSno.set(String(snoRaw), n);
+    if (!desc) errs.push("Part Description is missing");
+    let slots: number[] | null = null;
+    if (parsed.slotCols) {
+      const vals = parsed.slotCols.map((i) => r[i]);
+      if (vals.some((v) => v !== null && v !== undefined && String(v).trim() !== "")) {
+        const nums = vals.map(toQty);
+        if (nums.some((q) => q === null || q < 0)) errs.push("The six 4-hour slots must all be numbers, 0 or more (or all blank)");
+        else {
+          slots = nums as number[];
+          const sum = slots.reduce((a, b) => a + b, 0);
+          if (qty !== null && Math.abs(sum - qty) > 0.001) errs.push(`The 4-hour slots add up to ${sum}, not the Requirement Qty ${qty}`);
+        }
+      }
+    }
+    if (!date) errs.push("Required Date is missing or not a date");
     if (!plant) errs.push("Plant is missing");
     if (!shopIn) errs.push("Shop is missing");
     if (!matNo) errs.push("Material Number is missing");
@@ -194,7 +230,7 @@ export async function importProductionPlan(opts: {
     staged.push({
       rowNumber: n, raw, material: matNo?.slice(0, 40) ?? null, plant: plant?.slice(0, 10) ?? null,
       shop: shopId ? shopCode.get(shopId)!.shop_code : shopIn?.slice(0, 20) ?? null,
-      date, qty: qty !== null && qty >= 0 && qty <= 1e12 ? qty : null, status, error: errs.join("; ").slice(0, 1000) || null, allocations: allocs,
+      date, qty: qty !== null && qty >= 0 && qty <= 1e12 ? qty : null, status, error: errs.join("; ").slice(0, 1000) || null, allocations: allocs, slots, sno: snoRaw,
     });
   }
 
@@ -253,7 +289,7 @@ export async function importProductionPlan(opts: {
                     ${part.map((s) => s.status)}::text[], ${part.map((s) => s.error)}::text[])
              AS r(n, raw, mat, plant, shop, d, q, st, err)`;
     }
-    if (refusal) return { batchId: id, versionNo: undefined, lines: 0 };
+    if (refusal) return { batchId: id, versionNo: undefined, lines: 0, slots: 0 };
 
     // Publish.
     const [y, m] = month!.split("-").map(Number);
@@ -290,7 +326,7 @@ export async function importProductionPlan(opts: {
         let q = i === al.length - 1 ? left : whole ? Math.round((s.qty! * a.share) / 100) : Math.round(s.qty! * a.share * 10) / 1000;
         if (i === al.length - 1) q = Math.round(q * 1000) / 1000;
         left -= q;
-        lines.push({ alloc: a.allocation_id, d: s.date!, q: String(q), key: `XLS-${s.rowNumber}` });
+        lines.push({ alloc: a.allocation_id, d: s.date!, q: String(q), key: `SNO-${s.sno}` });
       });
     }
     for (let i = 0; i < lines.length; i += 5000) {
@@ -301,14 +337,42 @@ export async function importProductionPlan(opts: {
         FROM unnest(${part.map((l) => l.alloc)}::text[], ${part.map((l) => l.d)}::text[], ${part.map((l) => l.q)}::text[], ${part.map((l) => l.key)}::text[])
              AS r(a, d, q, k)`;
     }
+    // 4-hour plan: slot quantities given in the file (six slots of the required date, from 12 AM), split by supply share like the day qty.
+    const slotRows: { alloc: string; d: string; seq: number; q: string }[] = [];
+    for (const s of staged) {
+      if (!s.slots) continue;
+      const al = s.allocations!;
+      s.slots.forEach((sq, k) => {
+        let left = sq;
+        al.forEach((a, i) => {
+          let q = i === al.length - 1 ? left : Number.isInteger(sq) ? Math.round((sq * a.share) / 100) : Math.round(sq * a.share * 10) / 1000;
+          q = Math.round(q * 1000) / 1000;
+          left -= q;
+          slotRows.push({ alloc: a.allocation_id, d: s.date!, seq: k + 1, q: String(q) });
+        });
+      });
+    }
+    for (let i = 0; i < slotRows.length; i += 5000) {
+      const part = slotRows.slice(i, i + 5000);
+      await tx.$executeRaw`
+        INSERT INTO planning.slot_demand (plan_version_id, allocation_id, demand_date, slot_definition_id, demand_qty)
+        SELECT ${v.plan_version_id}::uuid, r.a::uuid, r.d::date, sd.slot_definition_id, r.q::numeric
+        FROM unnest(${part.map((x) => x.alloc)}::text[], ${part.map((x) => x.d)}::text[], ${part.map((x) => x.seq)}::int[], ${part.map((x) => x.q)}::text[])
+             AS r(a, d, seq, q)
+        JOIN LATERAL (
+          SELECT d.slot_definition_id FROM planning.slot_definition d
+          WHERE d.plant_id IS NULL AND d.slot_seq = r.seq AND d.approval_status <> 'RETIRED'
+            AND d.effective_from <= r.d::date AND (d.effective_to IS NULL OR d.effective_to >= r.d::date)
+          ORDER BY d.effective_from DESC LIMIT 1) sd ON TRUE`;
+    }
     await tx.$executeRaw`UPDATE integration.import_batch SET status = 'COMPLETED' WHERE import_batch_id = ${id}::uuid`;
-    return { batchId: id, versionNo, lines: lines.length };
+    return { batchId: id, versionNo, lines: lines.length, slots: slotRows.length };
   }, { timeout: 120_000, maxWait: 10_000 });
 
   if (refusal) return { ok: false, message: refusal, fileName, planCode, ...totals, errors };
   return {
     ok: true,
-    message: `${planCode} v${result.versionNo} is published and active. ${totals.valid} rows became ${result.lines} plan lines.`,
+    message: `${planCode} v${result.versionNo} is published and active. ${totals.valid} rows became ${result.lines} plan lines${result.slots ? ` and ${result.slots} 4-hour slot quantities` : ""}.`,
     fileName, planCode, versionNo: result.versionNo, lines: result.lines, ...totals, errors,
   };
 }

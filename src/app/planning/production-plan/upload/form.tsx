@@ -34,7 +34,7 @@ export function UploadForm() {
             </p>
           )}
           {state.ok && state.planCode && (
-            <Link className="mt-2 inline-block text-brand-600 underline" href={`/planning/production-plan?plan=${state.planCode}&version=${state.versionNo}`}>
+            <Link className="mt-2 inline-block text-brand-600 underline" href={`/planning/production-plan?month=${state.planCode.replace("PLAN-", "")}`}>
               Open {state.planCode} v{state.versionNo}
             </Link>
           )}

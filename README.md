@@ -76,13 +76,16 @@ Five wrong passwords lock an account (`auth.max_failed_logins`). Unlock everyone
 Planning portal > Production Plan > **Upload plan from Excel** (`/planning/production-plan/upload`).
 Only the PLANNING role can upload; vendors, MRPs and Chief MRP see the plan read-only.
 
-- First sheet, headings in row 1: Requirement Date, Plant, Shop, Material Number, Requirement Qty
-  (Material Description and UoM are optional). Template: `public/templates/Production_Plan_Template.xlsx`.
+- First sheet, headings in row 1. Mandatory: S.No, Required Date, Plant, Shop, Material, Part Description, Requirement Qty.
+  Optional 4-hour plan: six columns 00:00-04:00 ... 20:00-24:00 (qty per slot from 12 AM, must add up to the day qty;
+  blank = day qty split evenly), stored in `planning.slot_demand`. Template: `public/templates/Production_Plan_Template.xlsx`.
+- Screen (all portals, read-only): Period dropdown (3-month plan by default, or one month); columns S.No, Required date,
+  Plant, Shop, Material, Part description, Three-day plan (D+0 + D+1 + D+2), D+0 ... D+9; "4-hour plan" tab shows the six slots.
 - One month per file; the month picks the plan (Jan 2027 -> PLAN-2027-01).
 - Qty is whole-material demand; dual-sourced parts are split by supply share into plan lines.
 - Every row is staged in `integration.import_batch` / `import_row`. If any row is wrong, nothing is published.
 - A month that already has a plan gets the next version (revision reason required); the old version is kept as SUPERSEDED.
-- Mock file: `schema/v5.1/Mock_Production_Plan_Jan2027.xlsx` (401 materials x 26 working days = 10,426 rows).
+- Mock file: `schema/v5.1/Mock_Production_Plan_Jan2027.xlsx` (401 materials x 26 working days = 10,426 rows, with 4-hour slots).
 - Test (writes to the DB): `node tests/plan-upload.mjs` with the dev server running.
 
 ## Checks
