@@ -213,7 +213,10 @@ export async function ProductionPlanScreen({ session, params, basePath }: { sess
     <div>
       <PageHeader
         title="Production Plan"
-        subtitle={session.role === "VENDOR" ? "Your three-month rolling plan, by material and requirement date." : "Material-and-date requirements by plan version."}
+        subtitle={session.role === "VENDOR" ? "Your three-month rolling plan, by material and requirement date. View only." : "Material-and-date requirements by plan version."}
+        actions={session.role === "PLANNING" ? (
+          <Link href="/planning/production-plan/upload" className="rounded-md bg-brand-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-brand-700">Upload plan from Excel</Link>
+        ) : undefined}
       />
 
       <div className="mb-4 grid gap-4 md:grid-cols-3">

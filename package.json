@@ -13,7 +13,8 @@
     "db:demo-passwords": "tsx scripts/set-demo-passwords.ts",
     "postinstall": "prisma generate",
     "db:load": "bash scripts/load-db.sh",
-    "test:smoke": "node tests/smoke.mjs"
+    "test:smoke": "node tests/smoke.mjs",
+    "job:checklist": "node scripts/run-checklist-job.mjs"
   },
   "dependencies": {
     "@prisma/adapter-pg": "^7.10.1",
@@ -24,6 +25,7 @@
     "pg": "^8.23.1",
     "react": "19.3.1",
     "react-dom": "19.3.1",
+    "read-excel-file": "9.3.26",
     "server-only": "^0.0.1",
     "zod": "^4.6.7"
   },

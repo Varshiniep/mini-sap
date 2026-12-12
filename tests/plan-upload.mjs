@@ -1,0 +1,101 @@
+// Production plan upload test. WRITES to the database (creates PLAN-2027-01 on first run).
+// Run against the mock database with the dev server up:
+//   BASE_URL=http://localhost:3000 PLAN_FILE=../schema/v5.1/Mock_Production_Plan_Jan2027.xlsx node tests/plan-upload.mjs
+import "dotenv/config";
+import { chromium } from "playwright";
+import path from "node:path";
+
+const BASE = process.env.BASE_URL ?? "http://localhost:3000";
+const PASSWORD = process.env.DEMO_PASSWORD ?? "Demo@1234";
+const PLAN_FILE = path.resolve(process.env.PLAN_FILE ?? "../schema/v5.1/Mock_Production_Plan_Jan2027.xlsx");
+const BAD_FILE = path.resolve("tests/fixtures/plan_with_errors.xlsx");
+
+let failures = 0;
+const ok = (c, m) => { console.log(`${c ? "PASS" : "FAIL"}  ${m}`); if (!c) failures++; };
+
+const browser = await chromium.launch({ channel: "chrome" });
+async function session(id) {
+  const ctx = await browser.newContext();
+  const page = await ctx.newPage();
+  await page.goto(`${BASE}/login`);
+  await page.fill("#loginId", id);
+  await page.fill("#password", PASSWORD);
+  await page.click("form button");
+  await page.waitForURL((u) => !u.pathname.startsWith("/login"));
+  return { ctx, page };
+}
+
+// Vendors and MRPs: view only.
+for (const [id, home] of [["V001", "/vendor"], ["MRP001", "/mrp"]]) {
+  const { ctx, page } = await session(id);
+  await page.goto(`${BASE}${home}/production-plan`);
+  await page.getByRole("heading", { name: "Production Plan" }).waitFor();
+  ok(await page.getByText("Upload plan from Excel").count() === 0, `${id}: no upload button on the Production Plan screen`);
+  ok(await page.locator('input[type="file"]').count() === 0, `${id}: no file input on the Production Plan screen`);
+  await page.goto(`${BASE}/planning/production-plan/upload`);
+  await page.waitForLoadState("networkidle");
+  ok(!new URL(page.url()).pathname.startsWith("/planning"), `${id}: upload page redirects away (${new URL(page.url()).pathname})`);
+  await ctx.close();
+}
+
+const { ctx, page } = await session("PLAN01");
+await page.goto(`${BASE}/planning/production-plan`);
+ok(await page.getByRole("link", { name: "Upload plan from Excel" }).count() === 1, "PLAN01: upload button on the Production Plan screen");
+await page.goto(`${BASE}/planning/production-plan/upload`);
+await page.getByRole("heading", { name: "Upload Production Plan" }).waitFor();
+
+async function upload(file, reason = "") {
+  await page.setInputFiles('input[name="file"]', file);
+  await page.fill('input[name="reason"]', reason);
+  await page.getByRole("button", { name: "Upload and publish" }).click();
+  await page.getByRole("button", { name: /Checking and publishing/ }).waitFor({ timeout: 10_000 }).catch(() => {});
+  await page.getByRole("button", { name: "Upload and publish" }).waitFor({ timeout: 120_000 });
+  const box = page.locator('[role="status"], [role="alert"]').filter({ hasText: /rows|Nothing|already|published/ });
+  await box.first().waitFor({ timeout: 120_000 });
+  const text = await box.first().innerText();
+  return text;
+}
+
+let t = await upload(BAD_FILE);
+ok(/Nothing was published: 7 of 8 rows/.test(t), "file with errors: nothing published, 7 of 8 rows flagged");
+for (const want of ["Same date, plant, shop and material as row 2", "ZZ999 is not in the material master", "Requirement Date is missing or not a date",
+  'Shop "Body Shop" is not a shop of plant HFV3', 'Shop "Paint Shop" is not a shop of plant HFV1', "cannot be negative", "outside the plan month 2027-01"]) {
+  ok(t.includes(want), `error listed: ${want}`);
+}
+
+t = await upload(PLAN_FILE);
+const first = /PLAN-2027-01 v1 is published/.test(t);
+ok(first || /PLAN-2027-01 already exists/.test(t), `mock plan upload: ${t.split("\n")[0]}`);
+if (first) ok(/10426 rows became 10452 plan lines/.test(t), "10,426 rows became 10,452 plan lines (M251 split 60/40 on 26 days)");
+
+t = await upload(PLAN_FILE);
+ok(/already exists .*revision reason/.test(t), "same month again without a reason is refused");
+t = await upload(PLAN_FILE, "Re-upload test");
+ok(/This exact file is already the active version/.test(t), "same file again is refused (nothing changed)");
+ok(await page.getByRole("cell", { name: "Mock_Production_Plan_Jan2027.xlsx" }).count() > 0, "upload shows in Recent plan uploads");
+
+// Optional: a changed copy of the plan publishes the next version (old one kept as SUPERSEDED).
+if (process.env.PLAN_REVISION_FILE) {
+  t = await upload(path.resolve(process.env.PLAN_REVISION_FILE), "Test revision: schedule change");
+  ok(/PLAN-2027-01 v\d+ is published/.test(t), `revision upload: ${t.split("\n")[0]}`);
+  await page.goto(`${BASE}/planning/production-plan?plan=PLAN-2027-01&mode=compare`);
+  ok(await page.getByText(/Showing requirement changes from version/).isVisible(), "compare versions shows the change");
+}
+
+await page.goto(`${BASE}/planning/production-plan?plan=PLAN-2027-01`);
+ok(await page.getByText("PLAN-2027-01").first().isVisible(), "planning sees PLAN-2027-01");
+await ctx.close();
+
+{
+  const { ctx, page } = await session("V001");
+  await page.goto(`${BASE}/vendor/production-plan?plan=PLAN-2027-01`);
+  await page.getByRole("heading", { name: "Production Plan" }).waitFor();
+  ok(await page.getByText("Monthly production plan Jan 2027").isVisible(), "vendor V001 can view PLAN-2027-01");
+  ok(await page.locator("tbody tr").count() > 0, "vendor sees its own plan lines");
+  ok(await page.getByText("View only.").isVisible(), "vendor screen says view only");
+  await ctx.close();
+}
+
+await browser.close();
+console.log(failures ? `\n${failures} check(s) failed` : "\nAll plan upload checks passed");
+process.exit(failures ? 1 : 0);
