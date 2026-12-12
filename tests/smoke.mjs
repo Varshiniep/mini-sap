@@ -10,7 +10,7 @@ const OWN_VENDOR = process.env.OWN_VENDOR ?? "V001";       // assigned to MRP001
 const OTHER_VENDOR = process.env.OTHER_VENDOR ?? "V011";   // assigned to another MRP
 
 const ACCOUNTS = {
-  V001: ["/vendor", "/vendor/production-plan", "/vendor/production-plan?mode=compare&plan=PLAN-2026-12&version=2", "/vendor/fg-l2-mapping", "/vendor/profile", "/vendor/fg-stock?tab=stock", "/vendor/fg-stock?tab=coverage", "/vendor/fg-stock?tab=rolling", "/vendor/l2-stock", "/vendor/kd-stock", "/vendor/checklist", "/vendor/alerts", "/vendor/history", "/vendor/fg-coverage-report", "/vendor/fg-coverage-report?date=2026-12-11"],
+  V001: ["/vendor", "/vendor/production-plan", "/vendor/production-plan?mode=compare&plan=PLAN-2026-12&version=2", "/vendor/fg-l2-mapping", "/vendor/profile", "/vendor/fg-stock", "/vendor/l2-stock", "/vendor/kd-stock", "/vendor/checklist", "/vendor/alerts", "/vendor/history", "/vendor/fg-coverage-report", "/vendor/fg-coverage-report?date=2026-12-11"],
   MRP001: ["/mrp", "/mrp/vendors", `/mrp/vendors/${OWN_VENDOR}`, "/mrp/production-plan", "/mrp/production-plan?mode=compare&plan=PLAN-2026-12&version=2", "/mrp/profile",
     "/mrp/coverage-status", `/mrp/coverage-status?vendor=${OWN_VENDOR}`, "/mrp/fg-monitoring", "/mrp/l2-monitoring", "/mrp/kd-monitoring",
     "/mrp/checklist", `/mrp/checklist?vendor=${OWN_VENDOR}&date=2026-12-11`, "/mrp/alerts", "/mrp/alerts?open=1", "/mrp/followups", "/mrp/reports", "/mrp/history?days=30"],

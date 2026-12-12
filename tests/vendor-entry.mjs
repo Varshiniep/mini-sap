@@ -51,24 +51,28 @@ async function submit(page, label) {
   m = await submit(page, "Submit KD stock");
   ok(/version 1/.test(m) && /late/.test(m), `late KD stock with reason accepted as v1, recorded late (scenario 13): "${m}"`);
   await page.reload();
-  ok(/Critical/.test(await page.locator("tbody").first().innerText()), "30 coverage days banded Critical (< 35)");
+  ok(/Critical|Red/i.test(await page.locator("tbody").first().innerText()), "30 coverage days banded red (< 35)");
   }
   await ctx.close();
 }
 
-// --- FG stock: every update is a new version.
+// --- FG Stock Details: one combined table; every update is a new version.
+async function fillDelayIfShown(page) {
+  if (await page.locator("#delayReason").isVisible()) await page.fill("#delayReason", "Stock count took longer today");
+}
 {
   const { ctx, page } = await session(LATE_VENDOR);
-  await page.goto(`${BASE}/vendor/fg-stock?tab=stock`);
+  await page.goto(`${BASE}/vendor/fg-stock`);
   await page.locator('input[name^="hmi."]').first().fill("120");
   await page.locator('input[name^="transit."]').first().fill("50");
-  let m = await submit(page, "Submit FG stock");
-  const v1 = Number(/version (\d+)/.exec(m)?.[1]);
-  ok(v1 >= 1 && !/late/.test(m), `FG stock accepted: "${m}"`);
+  await fillDelayIfShown(page);
+  let m = await submit(page, "Submit FG stock details");
+  const v1 = Number(/fg stock v(\d+)/.exec(m)?.[1]);
+  ok(v1 >= 1, `FG stock accepted: "${m}"`);
   await page.reload();
   await page.locator('input[name^="hmi."]').first().fill("130");
-  m = await submit(page, "Submit FG stock");
-  ok(new RegExp(`version ${v1 + 1}`).test(m), `second update kept as v${v1 + 1} (scenario 20): "${m}"`);
+  m = await submit(page, "Submit FG stock details");
+  ok(new RegExp(`fg stock v${v1 + 1}`).test(m), `second update kept as v${v1 + 1} (scenario 20): "${m}"`);
   await page.goto(`${BASE}/vendor/history?module=FG_STOCK&date=2026-12-12`);
   ok((await page.locator("tbody tr").count()) >= 2, "history shows both versions");
   await page.locator("tbody tr a").first().click();
@@ -77,38 +81,65 @@ async function submit(page, label) {
 
   // Scenario 16: a material allocated to another vendor is rejected.
   if (FOREIGN_ALLOC) {
-    await page.goto(`${BASE}/vendor/fg-stock?tab=stock`);
+    await page.goto(`${BASE}/vendor/fg-stock`);
     await page.evaluate((id) => {
       const i = document.createElement("input"); i.type = "hidden"; i.name = `hmi.${id}`; i.value = "10";
       document.querySelector('input[name^="hmi."]').form.appendChild(i);
     }, FOREIGN_ALLOC);
     await page.locator('input[name^="hmi."]:not([type=hidden])').first().fill("1");
-    m = await submit(page, "Submit FG stock");
+    m = await submit(page, "Submit FG stock details");
     ok(/not allocated/.test(m), `foreign allocation rejected (scenario 16): "${m}"`);
   }
   await ctx.close();
 }
 
-// --- Coverage, rolling plan, L2, checklist as V001.
+// --- FG Stock Details layout, red cell + remark, auto tick, timestamp (V001).
 {
   const { ctx, page } = await session("V001");
-  await page.goto(`${BASE}/vendor/fg-stock?tab=coverage`);
-  await page.locator('input[name^="d2."]').first().fill("200");
-  await page.locator('input[name^="d3."]').first().fill("150");
-  await page.locator('input[name^="days."]').first().fill("2.5");
-  let m = await submit(page, "Submit FG coverage");
-  ok(/FG coverage submitted/.test(m), `coverage: "${m}"`);
+  await page.goto(`${BASE}/vendor/fg-stock`);
+  const head = (await page.locator("thead").innerText()).replace(/\s+/g, " ").toUpperCase();
+  const cols = ["S.NO", "DATE", "PLANT", "SHOP", "MATERIAL NO", "MATERIAL DESCRIPTION", "3-DAY PLAN", "4-HOUR PLAN", "HMI STOCK", "VENDOR WH", "T1 VENDOR", "VENDOR TRANSIT", "T1 TRANSIT", "D+0", "D+10", "TIMESTAMP"];
+  const order = cols.map((c) => head.indexOf(c));
+  ok(order.every((i, j) => i >= 0 && (j === 0 || i > order[j - 1])), `columns in the asked order: ${head}`);
+  ok(!/REMARKS/.test(head), "no general remarks column");
+  ok(!(await page.getByText("A. Actual FG Stock").count()) && !(await page.getByText("C. Four-Hour Rolling Plan").count()), "A/B/C tabs are gone");
 
-  await page.goto(`${BASE}/vendor/fg-stock?tab=rolling`);
-  await page.fill('input[name="planned.T01"]', "40");
-  await page.fill('input[name="actual.T01"]', "40");
-  await page.selectOption('select[name="status.T01"]', "SUPPLIED");
-  await page.fill('input[name="planned.T07"]', "45");
-  await page.selectOption('select[name="status.T07"]', "DELAYED");
-  m = await submit(page, "Submit rolling plan");
-  ok(/Rolling plan for .* submitted: 2 row/.test(m), `rolling plan T01 + T07 (next day): "${m}"`);
+  const row = page.locator("tbody tr[data-material]").first();
+  const mat = await row.getAttribute("data-material");
+  for (const f of ["hmi", "wh", "t1", "transit", "t1transit"]) await row.locator(`input[name^="${f}."]`).fill("100");
+  const days = row.locator('input[name^="d"][placeholder]');
+  const nDays = await days.count();
+  for (let k = 0; k < nDays; k++) await days.nth(k).fill(await days.nth(k).getAttribute("placeholder"));
+  const tick = row.locator('input[type=checkbox]');
+  ok(await tick.isChecked(), `${mat}: tick appears by itself when every box is filled`);
+
+  const cell = days.nth(1);
+  const req = Number(await cell.getAttribute("placeholder"));
+  await cell.fill(String(Math.max(0, req - 5)));
+  ok(/border-red-500/.test(await cell.getAttribute("class")), "a value below the plan turns the box red");
+  const remark = row.locator('input[name^="remark"]');
+  ok((await remark.count()) === 1 && (await remark.getAttribute("required")) !== null, "a required remark box appears for that day only");
+  await remark.fill(""); // a remark saved by an earlier run is shown again
+  ok(!(await tick.isChecked()), "tick clears while the remark is missing");
+
+  // The server refuses it too (browser check removed).
+  await remark.evaluate((e) => e.removeAttribute("required"));
+  await fillDelayIfShown(page);
+  let m = await submit(page, "Submit FG stock details");
+  ok(/below the plan requirement/.test(m), `server refuses a short day without a remark: "${m}"`);
+
+  await remark.fill("Die maintenance on line 2");
+  ok(await tick.isChecked(), "tick returns once the remark is entered");
+  m = await submit(page, "Submit FG stock details");
+  ok(/fg stock v\d+.*fg coverage v\d+.*rolling plan v\d+/.test(m), `one submit saves stock, coverage and the 4-hour plan: "${m}"`);
+
   await page.reload();
-  ok(/delayed/.test(await page.locator("tbody").first().innerText()), "current position shows the delayed slot");
+  const row2 = page.locator(`tbody tr[data-material="${mat}"]`).first();
+  ok((await row2.locator('input[name^="remark"]').inputValue()) === "Die maintenance on line 2", "saved remark is shown again");
+  ok(await row2.locator('input[type=checkbox]').isChecked(), "saved complete row stays ticked");
+  ok(/\d{2} \w{3} \d{4}, \d{2}:\d{2}/.test(await row2.locator("td").nth(-2).innerText()), "timestamp shows when the material was updated");
+  await page.goto(`${BASE}/vendor/history?module=FG_COVERAGE&date=2026-12-12`);
+  ok((await page.locator("tbody tr").count()) >= 1, "coverage version shows in history");
 
   await page.goto(`${BASE}/vendor/l2-stock`);
   await page.locator('input[name^="req."]').first().fill("500");
@@ -119,18 +150,26 @@ async function submit(page, label) {
   ok(/short 200/.test(await page.locator("tbody").first().innerText()), "L2 shortfall shown (500 required, 300 available)");
 
   await page.goto(`${BASE}/vendor/checklist`);
-  for (const r of await page.locator('input[type=radio][value="true"]').all()) await r.check();
-  for (const t of await page.locator('input[name^="p."][maxlength="1000"]').all()) await t.fill("ok");
-  for (const i of await page.locator('input[name^="p."][inputmode=decimal]').all()) await i.fill("12");
-  await page.locator('input[type=date]').first().fill("2026-12-12");
-  await page.locator("select").first().selectOption("OK");
+  ok((await page.locator('input[name^="p."][type=radio]').count()) === 10, "15-point checklist: 5 Yes/No points (10 radios)");
+  // Partial checklist: lift the browser's required check to prove the server refuses it.
+  await page.evaluate(() => document.querySelectorAll("[required]").forEach((e) => e.removeAttribute("required")));
+  await page.locator('input[type=radio][value="false"]').first().check();
+  m = await submit(page, "Submit checklist");
+  ok(/Answer all 15 points/.test(m), `partial checklist refused: "${m}"`);
+  await page.reload();
+  for (const r of await page.locator('input[type=radio][value="false"]').all()) await r.check();
+  await page.locator('input[type=radio][value="true"]').first().check();           // P08 breakdown = Yes -> red
+  for (const i of await page.locator('input[name^="p."][inputmode=decimal]').all()) await i.fill("50");
+  for (const i of await page.locator('input[name^="plan."]').all()) await i.fill("4");
+  for (const i of await page.locator('input[name^="p."][inputmode=numeric]').all()) await i.fill("3");  // actual 3 < plan 4 -> red
+  ok((await page.getByText("below norm").count()) === 3, "live red indicator on Yes and on actual below plan (3 points)");
   m = await submit(page, "Submit checklist");
   ok(/Checklist submitted \(version \d+/.test(m), `checklist: "${m}"`);
   await page.goto(`${BASE}/vendor/history?module=CHECKLIST`);
   await page.locator("tbody tr a").first().click();
   await page.getByText("Revision").waitFor();
   const body = await page.locator("body").innerText();
-  ok(/C01/.test(body) && /C15/.test(body) && /Yes/.test(body), "checklist detail shows typed answers");
+  ok(/P01/.test(body) && /P15/.test(body) && /3 of 4/.test(body), "checklist detail shows typed answers (plan vs actual)");
 
   await page.goto(`${BASE}/vendor/alerts`);
   ok((await page.locator("h1").innerText()) === "Alerts & Notifications", "alerts page renders");

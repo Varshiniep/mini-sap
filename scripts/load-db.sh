@@ -8,7 +8,7 @@
 set -euo pipefail
 DIR="${1:-../schema/v5.1}"
 URL="${2:-${DATABASE_URL:-postgresql://minisap:minisap@localhost:5432/minisap}}"
-for f in 01_schema.sql 02_reference_data.sql 10_migration_v5_1.sql 11_reference_data_v5_1.sql 12_reporting_views_v5_1.sql 13_mock_data_v5_1.sql 15_material_master_v5_1.sql; do
+for f in 01_schema.sql 02_reference_data.sql 10_migration_v5_1.sql 11_reference_data_v5_1.sql 12_reporting_views_v5_1.sql 13_mock_data_v5_1.sql 15_material_master_v5_1.sql 16_fg_stock_details_v5_1.sql; do
   echo "== $f"
   psql "$URL" -v ON_ERROR_STOP=1 -q -f "$DIR/$f" > /dev/null
 done

@@ -8,7 +8,7 @@ import { ComplianceBadge, MODULES, MODULE_LABEL, moduleSubmissions } from "@/com
 import { VENDOR_CATEGORY_LABEL, fmtDate, fmtDateTime, fmtQty } from "@/lib/format";
 
 const MODULE_HREF: Record<string, string> = {
-  FG_STOCK: "/vendor/fg-stock?tab=stock", FG_COVERAGE: "/vendor/fg-stock?tab=coverage", ROLLING_PLAN: "/vendor/fg-stock?tab=rolling",
+  FG_STOCK: "/vendor/fg-stock", FG_COVERAGE: "/vendor/fg-stock", ROLLING_PLAN: "/vendor/fg-stock",
   L2_STOCK: "/vendor/l2-stock", KD_STOCK: "/vendor/kd-stock", CHECKLIST: "/vendor/checklist",
 };
 
