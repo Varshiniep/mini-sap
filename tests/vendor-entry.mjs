@@ -197,10 +197,10 @@ async function fillDelayIfShown(page) {
   const body = await page.locator("body").innerText();
   ok(!/Coverage summary|Coverage and risk by part|CRITICAL HOURS|STOCK-OUT/i.test(body), "no coverage summary or colour bands for vendors");
   const head = (await page.locator("thead").innerText()).replace(/\s+/g, " ").toUpperCase();
-  const cols = ["S.NO", "MATERIAL NO", "BUYER DEPARTMENT", "VICINITY", "REGION", "VILLAGE", "TOWN", "DISTRICT", "STATE", "CATEGORY", "TOTAL STOCK", "SUB-PART STOCK", "T1 VENDOR STOCK", "UPDATED ON", "✓"];
+  const cols = ["S.NO", "MATERIAL NO", "BUYER DEPARTMENT", "VICINITY", "REGION", "VILLAGE", "TOWN", "DISTRICT", "STATE", "CATEGORY", "TOTAL STOCK", "SUB-PART STOCK", "T1 VENDOR STOCK", "COVERAGE DAYS", "UPDATED ON", "✓"];
   const order = cols.map((c) => head.indexOf(c));
   ok(order.every((i, j) => i >= 0 && (j === 0 || i > order[j - 1])), `report columns in the asked order: ${head}`);
-  ok(!/COVERAGE DAYS|TIMESTAMP/.test(head), "no coverage days or separate timestamp column");
+  ok(!/TIMESTAMP/.test(head), "no separate timestamp column");
   const row = page.locator("tbody tr[data-material]").first();
   const rowText = await row.innerText();
   ok(/Chengalpattu/.test(rowText) && /Tamil Nadu/.test(rowText) && /General/.test(rowText), "location from the vendor profile, category General");
@@ -210,7 +210,12 @@ async function fillDelayIfShown(page) {
   await row.locator('input[name^="t1v."]').fill("");
   ok(!(await tick.isChecked()), "no tick while a box is empty");
   await row.locator('input[name^="t1v."]').fill("120");
-  ok(await tick.isChecked(), "row ticks itself when all boxes are filled");
+  await row.locator('input[name^="days."]').fill("");
+  ok(!(await tick.isChecked()), "no tick while coverage days is empty");
+  await row.locator('input[name^="days."]').fill("4.5");
+  ok(/whole days only/.test(await row.innerText()), "coverage days must be whole days");
+  await row.locator('input[name^="days."]').fill("7");
+  ok(/covered for 7 days/.test(await row.innerText()) && (await tick.isChecked()), "covered for 7 days, row ticks itself");
   if (await page.locator("#delayReason").isVisible()) await page.fill("#delayReason", "Stock count took longer today");
   const m = await submit(page, "Submit coverage report");
   ok(/FG stock coverage report submitted/.test(m), `report saved: "${m}"`);
@@ -220,7 +225,7 @@ async function fillDelayIfShown(page) {
   const n = await cells.count();
   const upd = await cells.nth(n - 2).innerText();
   ok(/\d{2} \w{3} \d{4}/.test(upd) && /\d{2}:\d{2}:\d{2}/.test(upd), `Updated on fills in: "${upd.replace(/\n/g, " ")}"`);
-  ok((await row2.locator('input[name^="t1v."]').inputValue()) === "120" && (await row2.locator("input[type=checkbox]").isChecked()), "saved values shown again, still ticked");
+  ok((await row2.locator('input[name^="t1v."]').inputValue()) === "120" && (await row2.locator('input[name^="days."]').inputValue()) === "7" && (await row2.locator("input[type=checkbox]").isChecked()), "saved values shown again, still ticked");
   await ctx.close();
 }
 

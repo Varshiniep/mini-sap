@@ -16,6 +16,7 @@ export type CoverageReportRow = {
   plantCode: string;
   department: string;
   values: (number | null)[];   // today's latest total / sub-part / T1 vendor stock
+  coverageDays: number | null; // today's latest, whole days
   savedAt: string | null;      // last save of this material (any day), ISO
 };
 
@@ -45,9 +46,9 @@ export async function coverageReportRows(vendorId: string, date: string): Promis
   const base = await fgRows(vendorId, date);
   if (base.length === 0) return [];
   const [latest, saved] = await Promise.all([
-    prisma.$queryRaw<{ allocation_id: string; total: unknown; subt1: unknown; t1v: unknown }[]>`
+    prisma.$queryRaw<{ allocation_id: string; total: unknown; subt1: unknown; t1v: unknown; days: number | null }[]>`
       SELECT DISTINCT ON (x.allocation_id) x.allocation_id, x.total_stock_qty AS total, x.subpart_t1_stock_qty AS subt1,
-             x.t1_vendor_stock_qty AS t1v
+             x.t1_vendor_stock_qty AS t1v, x.coverage_days AS days
       FROM vendor_ops.fg_coverage_report_line x
       JOIN vendor_ops.vendor_submission s ON s.submission_id = x.submission_id
       WHERE s.vendor_id = ${vendorId}::uuid AND s.reporting_date = ${date}::date AND s.status IN ('SUBMITTED','VALIDATED')
@@ -71,6 +72,7 @@ export async function coverageReportRows(vendorId: string, date: string): Promis
       plantCode: r.plant_code,
       department: r.shop_name,
       values: l ? [n(l.total), n(l.subt1), n(l.t1v)] : [null, null, null],
+      coverageDays: l?.days ?? null,
       savedAt: savedBy.get(r.allocation_id) ?? null,
     };
   });

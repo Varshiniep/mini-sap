@@ -9,6 +9,7 @@ export type ReportTableRow = {
   plantCode: string;
   department: string;
   values: (number | null)[];
+  coverageDays: number | null;
   updatedOn: string | null;   // date of the last save
   updatedTime: string | null; // time of the last save
 };
@@ -52,6 +53,7 @@ export function ReportTable({ rows, loc }: { rows: ReportTableRow[]; loc: Locati
             <th className={th}>State</th>
             <th className={th}>Category</th>
             {FIELDS.map((f) => <th key={f.key} className={th}>{f.label}</th>)}
+            <th className={th}>Coverage days</th>
             <th className={th}>Updated on</th>
             <th className={th} title="Ticks automatically when every box in the row is filled">✓</th>
           </tr>
@@ -67,7 +69,10 @@ export function ReportTable({ rows, loc }: { rows: ReportTableRow[]; loc: Locati
 function Row({ r, sno, loc }: { r: ReportTableRow; sno: number; loc: Location }) {
   const id = r.allocationId;
   const [vals, setVals] = useState<string[]>(r.values.map(str));
-  const complete = vals.every((s) => { const v = parse(s); return v !== null && !Number.isNaN(v); });
+  const [days, setDays] = useState<string>(str(r.coverageDays));
+  const dv = parse(days);
+  const daysOk = dv !== null && Number.isInteger(dv);
+  const complete = vals.every((s) => { const v = parse(s); return v !== null && !Number.isNaN(v); }) && daysOk;
   const input = "w-24 rounded border px-1.5 py-1 text-right text-sm tabular-nums focus:outline-none";
   const dash = (s: string | null) => s || "–";
   return (
@@ -92,6 +97,14 @@ function Row({ r, sno, loc }: { r: ReportTableRow; sno: number; loc: Location })
             className={`${input} ${Number.isNaN(parse(vals[j]) ?? 0) ? "border-red-500 bg-red-50" : "border-slate-300 focus:border-brand-600"}`} />
         </td>
       ))}
+      <td className={td}>
+        <input name={`days.${id}`} inputMode="numeric" placeholder="days" aria-label={`Coverage days ${r.materialNumber}`} value={days}
+          onChange={(e) => setDays(e.target.value)}
+          className={`${input} w-16 ${days.trim() !== "" && !daysOk ? "border-red-500 bg-red-50" : "border-slate-300 focus:border-brand-600"}`} />
+        <div className="mt-0.5 text-[11px] text-slate-500">
+          {daysOk ? `covered for ${dv} day${dv === 1 ? "" : "s"}` : days.trim() !== "" ? "whole days only" : ""}
+        </div>
+      </td>
       <td className={`${td} text-xs text-slate-600`}>
         {r.updatedOn ?? "–"}
         {r.updatedTime && <div className="text-[11px] text-slate-400">{r.updatedTime}</div>}

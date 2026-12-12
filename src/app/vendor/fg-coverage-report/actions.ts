@@ -21,7 +21,7 @@ function postedIds(fd: FormData) {
 
 /**
  * Saves the vendor's FG Stock Coverage Report as a new FG_COVERAGE version with
- * one fg_coverage_report_line per material (total, sub-part and T1 vendor stock).
+ * one fg_coverage_report_line per material (total, sub-part and T1 vendor stock, coverage days).
  */
 export async function submitCoverageReport(_: SubmitState, fd: FormData): Promise<SubmitState> {
   const session = await requireRole("VENDOR");
@@ -32,12 +32,14 @@ export async function submitCoverageReport(_: SubmitState, fd: FormData): Promis
   const allowed = new Set(rows.map((r) => r.allocationId));
   if ([...postedIds(fd)].some((id) => !allowed.has(id))) return fail("One of these materials is not allocated to your vendor account, so the submission was rejected.");
 
-  const entries: { row: CoverageReportRow; v: (number | null)[] }[] = [];
+  const entries: { row: CoverageReportRow; v: (number | null)[]; days: number | null }[] = [];
   for (const r of rows) {
     const v = REPORT_FIELDS.map((f) => num(fd.get(`${f.key}.${r.allocationId}`)));
-    if (v.includes("invalid")) return fail(`${r.materialNumber}: values must be numbers of 0 or more.`);
-    if (v.every((x) => x === null)) continue;
-    entries.push({ row: r, v: v as (number | null)[] });
+    const days = num(fd.get(`days.${r.allocationId}`));
+    if (v.includes("invalid") || days === "invalid") return fail(`${r.materialNumber}: values must be numbers of 0 or more.`);
+    if (days !== null && !Number.isInteger(days)) return fail(`${r.materialNumber}: coverage days must be a whole number of days, like 5.`);
+    if (v.every((x) => x === null) && days === null) continue;
+    entries.push({ row: r, v: v as (number | null)[], days });
   }
   if (entries.length === 0) return fail("Enter values for at least one material.");
   const late = await lateness(vendorId, "FG_COVERAGE", date);
@@ -51,8 +53,8 @@ export async function submitCoverageReport(_: SubmitState, fd: FormData): Promis
         for (const e of entries) {
           await tx.$executeRaw`
             INSERT INTO vendor_ops.fg_coverage_report_line
-              (submission_id, vendor_id, allocation_id, total_stock_qty, subpart_t1_stock_qty, t1_vendor_stock_qty)
-            VALUES (${sid}::uuid, ${vendorId}::uuid, ${e.row.allocationId}::uuid, ${e.v[0]}, ${e.v[1]}, ${e.v[2]})`;
+              (submission_id, vendor_id, allocation_id, total_stock_qty, subpart_t1_stock_qty, t1_vendor_stock_qty, coverage_days)
+            VALUES (${sid}::uuid, ${vendorId}::uuid, ${e.row.allocationId}::uuid, ${e.v[0]}, ${e.v[1]}, ${e.v[2]}, ${e.days})`;
         }
         return entries.length;
       },

@@ -28,6 +28,7 @@ export default async function Page() {
       plantCode: r.plantCode,
       department: r.department,
       values: r.values,
+      coverageDays: r.coverageDays,
       updatedOn: at ? at.toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric", timeZone: IST }) : null,
       updatedTime: at ? at.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", second: "2-digit", timeZone: IST }) : null,
     };
@@ -42,7 +43,7 @@ export default async function Page() {
       {rows.length === 0 || !loc ? <Note>No FG materials are allocated to you.</Note> : (
         <SubmitForm action={submitCoverageReport} late={late.late} dueLabel={dueLabel} submitLabel="Submit coverage report">
           <Note>
-            For each material enter the total stock, the sub-part stock and the T1 vendor stock.
+            For each material enter the total stock, the sub-part stock, the T1 vendor stock and how many whole days it covers.
             Updated on fills in by itself when you save, and the tick appears when every box in the row is filled. Leave a whole row blank to skip it.
           </Note>
           <ReportTable key={version} rows={tableRows} loc={loc} />
