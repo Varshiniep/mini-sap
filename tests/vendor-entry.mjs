@@ -98,7 +98,7 @@ async function fillDelayIfShown(page) {
   const { ctx, page } = await session("V001");
   await page.goto(`${BASE}/vendor/fg-stock`);
   const head = (await page.locator("thead").innerText()).replace(/\s+/g, " ").toUpperCase();
-  const cols = ["S.NO", "DATE", "PLANT", "SHOP", "MATERIAL NO", "MATERIAL DESCRIPTION", "3-DAY PLAN", "4-HOUR PLAN", "HMI STOCK", "VENDOR WH", "T1 VENDOR", "VENDOR TRANSIT", "T1 TRANSIT", "D+0", "D+10", "TIMESTAMP"];
+  const cols = ["S.NO", "DATE", "PLANT", "SHOP", "MATERIAL NO", "MATERIAL DESCRIPTION", "3-DAY PLAN", "4-HOUR PLAN", "HMI STOCK", "VENDOR WH", "T1 VENDOR", "VENDOR TRANSIT", "T1 TRANSIT", "D+0", "D+10", "STOCK COVERAGE DAYS", "CREATED ON", "CHANGED ON"];
   const order = cols.map((c) => head.indexOf(c));
   ok(order.every((i, j) => i >= 0 && (j === 0 || i > order[j - 1])), `columns in the asked order: ${head}`);
   ok(!/REMARKS/.test(head), "no general remarks column");
@@ -111,6 +111,12 @@ async function fillDelayIfShown(page) {
   const nDays = await days.count();
   for (let k = 0; k < nDays; k++) await days.nth(k).fill(await days.nth(k).getAttribute("placeholder"));
   const tick = row.locator('input[type=checkbox]');
+  await row.locator('input[name^="days."]').fill("");
+  ok(!(await tick.isChecked()), "no tick while stock coverage days is empty");
+  await row.locator('input[name^="days."]').fill("5.5");
+  ok(/whole days only/.test(await row.innerText()), "coverage days must be whole days");
+  await row.locator('input[name^="days."]').fill("5");
+  ok(/covered for 5 days/.test(await row.innerText()), "shows covered for 5 days");
   ok(await tick.isChecked(), `${mat}: tick appears by itself when every box is filled`);
 
   const cell = days.nth(1);
@@ -137,7 +143,15 @@ async function fillDelayIfShown(page) {
   const row2 = page.locator(`tbody tr[data-material="${mat}"]`).first();
   ok((await row2.locator('input[name^="remark"]').inputValue()) === "Die maintenance on line 2", "saved remark is shown again");
   ok(await row2.locator('input[type=checkbox]').isChecked(), "saved complete row stays ticked");
-  ok(/\d{2} \w{3} \d{4}, \d{2}:\d{2}/.test(await row2.locator("td").nth(-2).innerText()), "timestamp shows when the material was updated");
+  const stamp = /\d{2} \w{3} \d{4}, \d{2}:\d{2}/;
+  ok(stamp.test(await row2.locator("td").nth(-3).innerText()), "Created on is filled in");
+  ok((await row2.locator('input[name^="days."]').inputValue()) === "5", "saved coverage days shown again");
+  // Change one value and save: Changed on fills in.
+  await row2.locator('input[name^="hmi."]').fill("101");
+  m = await submit(page, "Submit FG stock details");
+  await page.reload();
+  const row3 = page.locator(`tbody tr[data-material="${mat}"]`).first();
+  ok(stamp.test(await row3.locator("td").nth(-2).innerText()), `Changed on fills in after an update: "${await row3.locator("td").nth(-2).innerText()}"`);
   await page.goto(`${BASE}/vendor/history?module=FG_COVERAGE&date=2026-12-12`);
   ok((await page.locator("tbody tr").count()) >= 1, "coverage version shows in history");
 

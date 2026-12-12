@@ -18,7 +18,9 @@ export type FgDetailRow = {
   stock: (number | null)[];     // today's latest HMI / WH / T1 / transit / T1 transit
   cover: (number | null)[];     // today's latest coverage qty D+0..D+10
   remarks: (string | null)[];   // today's latest remark per day
-  updatedAt: string | null;     // last time this material was submitted (any day), ISO
+  coverDays: number | null;     // vendor's stock coverage days (today's latest)
+  createdAt: string | null;     // first save of this material today, ISO
+  changedAt: string | null;     // last save today that changed a value, ISO
 };
 
 const n = (v: unknown) => (v === null || v === undefined ? null : Number(v));
@@ -32,7 +34,7 @@ export async function fgDetailRows(vendorId: string, date: string): Promise<FgDe
   if (base.length === 0) return [];
   const ids = base.map((r) => r.allocation_id);
 
-  const [plan, slots, stock, cover, updated] = await Promise.all([
+  const [plan, slots, stock, cover, history] = await Promise.all([
     prisma.$queryRaw<{ allocation_id: string; k: number; q: unknown }[]>`
       SELECT l.allocation_id, (l.requirement_date - ${date}::date) AS k, l.requirement_qty AS q
       FROM planning.production_plan_line l
@@ -61,14 +63,21 @@ export async function fgDetailRows(vendorId: string, date: string): Promise<FgDe
             WHERE s.vendor_id = ${vendorId}::uuid AND s.reporting_date = ${date}::date AND s.status IN ('SUBMITTED','VALIDATED')
             ORDER BY c2.allocation_id, s.version_no DESC) latest
         ON latest.submission_id = c.submission_id AND latest.allocation_id = c.allocation_id`,
-    prisma.$queryRaw<{ allocation_id: string; at: Date }[]>`
-      SELECT x.allocation_id, max(s.submitted_at) AS at FROM (
-        SELECT submission_id, allocation_id FROM vendor_ops.fg_stock_position WHERE vendor_id = ${vendorId}::uuid
+    // Every saved version today, with a fingerprint of its values, for Created on / Changed on.
+    prisma.$queryRaw<{ allocation_id: string; kind: string; at: Date; sig: string; days: unknown }[]>`
+      SELECT x.allocation_id, x.kind, s.submitted_at AS at, x.sig, x.days FROM (
+        SELECT submission_id, allocation_id, 'S' AS kind, NULL::numeric AS days,
+               concat_ws('|', hmi_stock_qty, vendor_warehouse_stock_qty, t1_vendor_stock_qty, vendor_transit_qty, t1_vendor_transit_qty) AS sig
+        FROM vendor_ops.fg_stock_position WHERE vendor_id = ${vendorId}::uuid
         UNION ALL
-        SELECT submission_id, allocation_id FROM vendor_ops.fg_coverage_day WHERE vendor_id = ${vendorId}::uuid
+        SELECT d.submission_id, d.allocation_id, 'C', d.vendor_reported_coverage_days,
+               concat_ws('|', d.vendor_reported_coverage_days,
+                 (SELECT string_agg(c.day_offset || ':' || c.coverage_qty || ':' || coalesce(c.remarks, ''), ',' ORDER BY c.day_offset)
+                  FROM vendor_ops.fg_coverage_day c WHERE c.submission_id = d.submission_id AND c.allocation_id = d.allocation_id))
+        FROM vendor_ops.fg_coverage_detail d WHERE d.vendor_id = ${vendorId}::uuid
       ) x JOIN vendor_ops.vendor_submission s ON s.submission_id = x.submission_id
-      WHERE s.status IN ('SUBMITTED','VALIDATED')
-      GROUP BY 1`,
+      WHERE s.reporting_date = ${date}::date AND s.status IN ('SUBMITTED','VALIDATED')
+      ORDER BY s.submitted_at, x.kind`,
   ]);
 
   const planBy = new Map<string, (number | null)[]>();
@@ -85,7 +94,15 @@ export async function fgDetailRows(vendorId: string, date: string): Promise<FgDe
     if (c.day_offset < FG_DAYS) { e.q[c.day_offset] = n(c.coverage_qty); e.r[c.day_offset] = c.remarks; }
     coverBy.set(c.allocation_id, e);
   }
-  const updBy = new Map(updated.map((u) => [u.allocation_id, u.at.toISOString()]));
+  const histBy = new Map<string, { created: Date; changed: Date | null; last: Record<string, string>; days: number | null }>();
+  for (const h of history) {
+    let e = histBy.get(h.allocation_id);
+    if (!e) { e = { created: h.at, changed: null, last: {}, days: null }; histBy.set(h.allocation_id, e); }
+    const prev = e.last[h.kind];
+    if (prev !== undefined && prev !== h.sig) e.changed = h.at;
+    e.last[h.kind] = h.sig;
+    if (h.kind === "C") { const d = n(h.days); e.days = d !== null && Number.isInteger(d) ? d : null; } // older saves held calculated fractions
+  }
 
   return base.map((r) => {
     const p = planBy.get(r.allocation_id) ?? Array(FG_DAYS).fill(null);
@@ -103,7 +120,9 @@ export async function fgDetailRows(vendorId: string, date: string): Promise<FgDe
       stock: stockBy.get(r.allocation_id) ?? Array(STOCK_FIELDS.length).fill(null),
       cover: c?.q ?? Array(FG_DAYS).fill(null),
       remarks: c?.r ?? Array(FG_DAYS).fill(null),
-      updatedAt: updBy.get(r.allocation_id) ?? null,
+      coverDays: histBy.get(r.allocation_id)?.days ?? null,
+      createdAt: histBy.get(r.allocation_id)?.created.toISOString() ?? null,
+      changedAt: histBy.get(r.allocation_id)?.changed?.toISOString() ?? null,
     };
   });
 }
