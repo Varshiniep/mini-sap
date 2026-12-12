@@ -64,18 +64,11 @@ export async function submitChecklist(_: SubmitState, fd: FormData): Promise<Sub
   // All mandatory points must be answered (the 15 HMIL points are all mandatory). The database
   // enforces the same rule at commit (vendor_ops.trg_checklist_complete).
   if (missing.length) return fail(`Answer all ${template.checklist_parameter.length} points before submitting. Missing: ${missing.join(", ")}.`);
-  // Remarks are only asked for after 10:00 when today's checklist has not been sent yet;
-  // then every point needs a remark, and they also serve as the delay reason.
+  // One remark for the whole checklist, asked for only after 10:00 when today's checklist
+  // has not been sent yet. It is stored as the submission's delay reason.
   const late = (await lateness(session.vendorId!, "CHECKLIST", date)).late;
-  if (late) {
-    const noRemark = answers.filter((x) => !x.remarks).map((x) => x.p.parameter_code);
-    if (noRemark.length) return fail(`It is past 10:00. Fill in the remarks for every point before submitting. Missing: ${noRemark.join(", ")}.`);
-  } else {
-    for (const x of answers) x.remarks = null;
-  }
-  const delayReason = late
-    ? (text(fd.get("delayReason"), 500) ?? answers.map((x) => `${x.p.parameter_code}: ${x.remarks}`).join("; ").slice(0, 500))
-    : null;
+  const delayReason = late ? text(fd.get("delayReason"), 500) : null;
+  if (late && !delayReason) return fail("It is past 10:00. Enter a remark before submitting the checklist.", true);
 
   try {
     const res = await createSubmission({

@@ -35,14 +35,25 @@ async function submit(page, label) {
   return page.locator(sel).first().innerText();
 }
 
-// --- KD Part Stock Availability: vendor sub-parts source details (V001 has mock sub-part lines).
+// --- KD Part Stock Availability: only for vendors that supply KD parts, weekly (Monday).
 {
-  const { ctx, page } = await session("V001");
+  const { ctx, page } = await session("V001");   // LP-only vendor
+  ok(!(await page.locator('aside a[href="/vendor/kd-stock"]').count()), "LP-only vendor has no KD menu entry");
   await page.goto(`${BASE}/vendor/kd-stock`);
+  ok(/do not supply any KD parts/.test(await page.locator("main").innerText()) && !(await page.locator("table").count()), "LP-only vendor: nothing to update");
+  await ctx.close();
+}
+{
+  const { ctx, page } = await session("V026");   // KD vendor
+  ok((await page.locator('aside a[href="/vendor/kd-stock"]').count()) === 1, "KD vendor sees the KD menu entry");
+  await page.goto(`${BASE}/vendor/kd-stock`);
+  ok(/Weekly update for KD parts only · week of Monday/.test(await page.locator("main").innerText()), "page says weekly, Monday, KD parts only");
+  const srcs = await page.locator("tbody tr[data-sub]").evaluateAll((rs) => rs.length);
+  ok(srcs > 0, `KD vendor has KD lines (${srcs})`);
   const head = (await page.locator("thead").innerText()).replace(/\s+/g, " ").toUpperCase();
   ok(["S.NO", "MODEL CODE", "VENDOR", "HMI END ITEM", "SUB PART", "PART NAME", "PART NUMBER", "SUB PART ORIGIN", "TRANSIT TIME", "SUB PART STOCK", "COVERAGE DAYS", "IN TRANSIT QTY", "ETA DATE TO CHENNAI", "ROUTE TO CHENNAI", "REMARKS", "UPDATED ON"].every((c) => head.includes(c)), `KD columns like the sheet: ${head}`);
   const row = page.locator("tbody tr[data-sub]").first();
-  ok(/Lakshmi Plastics/.test(await row.innerText()) && /Korea|China|Japan/.test(await row.innerText()) && /→ Chennai/.test(await row.innerText()), "mock line shows vendor, origin and route");
+  ok(/Prime Industries/.test(await row.innerText()) && /Korea|China|Japan/.test(await row.innerText()) && /→ Chennai/.test(await row.innerText()), "mock line shows vendor, origin and route");
   const tick = row.locator("input[type=checkbox]");
   await row.locator('input[name^="stock."]').fill("278170");
   await row.locator('input[name^="days."]').fill("46");
@@ -295,23 +306,24 @@ async function fillDelayIfShown(page) {
   await page.goto(`${BASE}/vendor/checklist`);
   const body = await page.locator("body").innerText();
   ok(!/My last 14 days|Timing|due by 10:00/i.test(body), "no timing text or 14-day history for vendors");
-  ok(!/REMARKS/i.test(await page.locator("thead").first().innerText()), "no remarks column once today's checklist is sent");
+  ok(!(await page.locator("#delayReason").count()), "no remark box once today's checklist is sent");
   await ctx.close();
 }
 if (process.env.LATE_CHECKLIST_VENDOR) {
   const { ctx, page } = await session(process.env.LATE_CHECKLIST_VENDOR);
   await page.goto(`${BASE}/vendor/checklist`);
-  ok(/REMARKS/i.test(await page.locator("thead").first().innerText()), "after 10:00 with nothing sent, the remarks column appears");
+  const box = await page.locator("#delayReason").waitFor({ timeout: 8000 }).then(() => true).catch(() => false);
+  const heads = await page.locator("thead").allInnerTexts();
+  ok(box && !heads.some((h) => /REMARKS/i.test(h)), "after 10:00 with nothing sent, one remark box appears (no per-point column)");
   for (const r of await page.locator('input[type=radio][value="false"]').all()) await r.check();
   for (const i of await page.locator('input[name^="p."][inputmode=decimal]').all()) await i.fill("50");
   for (const i of await page.locator('input[name^="plan."]').all()) await i.fill("4");
   for (const i of await page.locator('input[name^="p."][inputmode=numeric]').all()) await i.fill("4");
-  await page.evaluate(() => document.querySelectorAll('input[name^="r."]').forEach((e) => e.removeAttribute("required")));
   let m = await submit(page, "Submit checklist");
-  ok(/Fill in the remarks for every point/.test(m), `refused without remarks: "${m}"`);
-  for (const i of await page.locator('input[name^="r."]').all()) await i.fill("Shift started late");
+  ok(/Enter a remark/.test(m), `refused without the remark: "${m}"`);
+  await page.fill("#delayReason", "Shift started late");
   m = await submit(page, "Submit checklist");
-  ok(/Checklist submitted \(version 1, recorded as late\)/.test(m), `late checklist with remarks accepted: "${m}"`);
+  ok(/Checklist submitted \(version 1, recorded as late\)/.test(m), `late checklist with one remark accepted: "${m}"`);
   await ctx.close();
 }
 

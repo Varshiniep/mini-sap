@@ -22,10 +22,25 @@ export type KdLine = {
   savedAt: string | null;  // last save (any day), ISO
 };
 
+/** KD stock is a weekly update: every week's figures belong to that week's Monday. */
+export function kdWeekMonday(date: string): string {
+  const d = new Date(`${date}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() - ((d.getUTCDay() + 6) % 7));
+  return d.toISOString().slice(0, 10);
+}
+
+/** True when the vendor supplies at least one KD part (only those vendors update KD stock). */
+export async function vendorHasKd(vendorId: string): Promise<boolean> {
+  const [r] = await prisma.$queryRaw<{ has: boolean }[]>`
+    SELECT EXISTS (SELECT 1 FROM core.vendor_material_allocation a JOIN core.material m ON m.material_id = a.material_id
+                    WHERE a.vendor_id = ${vendorId}::uuid AND a.status = 'ACTIVE' AND m.material_type = 'KD') AS has`;
+  return !!r?.has;
+}
+
 const n = (v: unknown) => (v === null || v === undefined ? null : Number(v));
 
-/** The vendor's KD sub-part lines with today's latest figures. */
-export async function kdLines(vendorId: string, date: string): Promise<KdLine[]> {
+/** The vendor's sub-part lines for its KD parts only (LP parts are not updated here), with the given week's latest figures. */
+export async function kdLines(vendorId: string, week: string): Promise<KdLine[]> {
   const rows = await prisma.$queryRaw<{
     id: string; model_code: string; vendor_name: string; end_name: string; end_type: string; end_number: string;
     sub_name: string; sub_number: string | null; sub_source: string; origin: string; transit_days: number; route: string | null;
@@ -41,11 +56,11 @@ export async function kdLines(vendorId: string, date: string): Promise<KdLine[]>
     FROM core.vendor_kd_subpart k
     JOIN core.vendor v ON v.vendor_id = k.vendor_id
     JOIN core.vendor_material_allocation a ON a.allocation_id = k.end_allocation_id
-    JOIN core.material m ON m.material_id = a.material_id
+    JOIN core.material m ON m.material_id = a.material_id AND m.material_type = 'KD'
     LEFT JOIN LATERAL (
       SELECT x.* FROM vendor_ops.kd_subpart_stock x
       JOIN vendor_ops.vendor_submission s ON s.submission_id = x.submission_id
-      WHERE x.kd_subpart_id = k.kd_subpart_id AND s.reporting_date = ${date}::date AND s.status IN ('SUBMITTED','VALIDATED')
+      WHERE x.kd_subpart_id = k.kd_subpart_id AND s.reporting_date = ${week}::date AND s.status IN ('SUBMITTED','VALIDATED')
       ORDER BY s.version_no DESC LIMIT 1) t ON TRUE
     WHERE k.vendor_id = ${vendorId}::uuid AND k.status = 'ACTIVE' AND a.status = 'ACTIVE'
     ORDER BY m.material_number, k.created_at, k.sub_part_name`;

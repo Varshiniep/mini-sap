@@ -10,8 +10,8 @@ type Action = (prev: SubmitState, fd: FormData) => Promise<SubmitState>;
  * key against double clicks, the delay-reason box when the update is late,
  * and the result message.
  */
-export function SubmitForm({ action, children, late, dueLabel, submitLabel = "Submit" }: {
-  action: Action; children: ReactNode; late: boolean; dueLabel?: string; submitLabel?: string;
+export function SubmitForm({ action, children, late, dueLabel, submitLabel = "Submit", reasonLabel }: {
+  action: Action; children: ReactNode; late: boolean; dueLabel?: string; submitLabel?: string; reasonLabel?: string;
 }) {
   const [state, formAction, pending] = useActionState(action, undefined);
   const formRef = useRef<HTMLFormElement>(null);
@@ -42,7 +42,7 @@ export function SubmitForm({ action, children, late, dueLabel, submitLabel = "Su
       {showReason && (
         <div className="rounded-md border border-amber-300 bg-amber-50 p-3">
           <label htmlFor="delayReason" className="block text-sm font-medium text-amber-900">
-            Delay reason (required: this is the first update after the {dueLabel ?? "due time"})
+            {reasonLabel ?? <>Delay reason (required: this is the first update after the {dueLabel ?? "due time"})</>}
           </label>
           <textarea id="delayReason" name="delayReason" rows={2} maxLength={500} className="mt-1 w-full rounded-md border border-amber-300 px-2 py-1 text-sm" />
         </div>

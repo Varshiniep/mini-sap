@@ -24,7 +24,7 @@ export const PORTALS: Record<PortalRole, Portal> = {
       { label: "FG Stock Details", slug: "fg-stock", phase: 4, ready: true },
       { label: "FG Stock Coverage Report", slug: "fg-coverage-report", phase: 5, ready: true },
       { label: "L2 Sub-Part Stock Availability", slug: "l2-stock", phase: 4, ready: true },
-      { label: "KD Part Stock Availability", slug: "kd-stock", phase: 4, ready: true },
+      { label: "KD Part Stock Availability (weekly)", slug: "kd-stock", phase: 4, ready: true },
       { label: "Daily 15-Parameter Checklist", slug: "checklist", phase: 4, ready: true },
       { label: "Alerts & Notifications", slug: "alerts", phase: 4, ready: true },
       { label: "Submission History", slug: "history", phase: 4, ready: true },

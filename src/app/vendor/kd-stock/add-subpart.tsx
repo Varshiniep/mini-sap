@@ -15,11 +15,11 @@ export function AddSubpart({ action, endItems }: { action: Action; endItems: { i
   return (
     <form ref={ref} action={formAction} className="space-y-3 rounded-lg border border-slate-200 bg-white p-4">
       <div className="text-sm font-semibold text-slate-700">Add a sub-part</div>
-      <p className="text-xs text-slate-500">Type a sub-part used in one of your HMI end items. It appears in the table above straight away.</p>
+      <p className="text-xs text-slate-500">Type a sub-part used in one of your KD parts. It appears in the table above straight away.</p>
       <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-        <label className="col-span-2"><span className={lbl}>HMI end item</span>
+        <label className="col-span-2"><span className={lbl}>KD part (HMI end item)</span>
           <select name="end" required className={inp} defaultValue="">
-            <option value="" disabled>Select end item</option>
+            <option value="" disabled>Select KD part</option>
             {endItems.map((o) => <option key={o.id} value={o.id}>{o.label}</option>)}
           </select>
         </label>

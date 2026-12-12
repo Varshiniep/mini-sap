@@ -5,7 +5,7 @@ import { requireRole } from "@/lib/dal";
 import { prisma } from "@/lib/db";
 import { writeAudit } from "@/lib/audit";
 import { businessToday } from "@/lib/scope";
-import { kdLines } from "@/lib/kd-subparts";
+import { kdLines, kdWeekMonday } from "@/lib/kd-subparts";
 import { createSubmission, explainDbError, lateness, num, submitMessage, text, type SubmitState } from "@/lib/submissions";
 
 const fail = (error: string, needsDelayReason = false): SubmitState => ({ ok: false, error, needsDelayReason, at: Date.now() });
@@ -27,7 +27,8 @@ function parseEta(s: string | null): string[] | null {
 export async function submitKdStock(_: SubmitState, fd: FormData): Promise<SubmitState> {
   const session = await requireRole("VENDOR");
   const vendorId = session.vendorId!;
-  const date = businessToday();
+  // Weekly update: the submission belongs to this week's Monday.
+  const date = kdWeekMonday(businessToday());
   const lines = await kdLines(vendorId, date);
   const allowed = new Set(lines.map((l) => l.id));
   for (const k of fd.keys()) {
@@ -49,7 +50,7 @@ export async function submitKdStock(_: SubmitState, fd: FormData): Promise<Submi
   }
   if (values.length === 0) return fail("Enter stock for at least one sub-part.");
   const delayReason = text(fd.get("delayReason"), 500);
-  if ((await lateness(vendorId, "KD_STOCK", date)).late && !delayReason) return fail("This is your first KD update after the due time. Enter a delay reason.", true);
+  if ((await lateness(vendorId, "KD_STOCK", date)).late && !delayReason) return fail("Monday 10:00 has passed and this week's KD update was not sent. Enter a delay reason.", true);
 
   try {
     const r = await createSubmission({
@@ -79,8 +80,8 @@ export async function addKdSubpart(_: SubmitState, fd: FormData): Promise<Submit
   const endId = String(fd.get("end") ?? "");
   const [end] = await prisma.$queryRaw<{ material_number: string }[]>`
     SELECT m.material_number FROM core.vendor_material_allocation a JOIN core.material m ON m.material_id = a.material_id
-    WHERE a.allocation_id = ${endId}::uuid AND a.vendor_id = ${vendorId}::uuid AND a.status = 'ACTIVE'`.catch(() => []);
-  if (!end) return fail("Select one of your HMI end items.");
+    WHERE a.allocation_id = ${endId}::uuid AND a.vendor_id = ${vendorId}::uuid AND a.status = 'ACTIVE' AND m.material_type = 'KD'`.catch(() => []);
+  if (!end) return fail("Select one of your KD parts.");
   const model = text(fd.get("model"), 60) ?? "Common";
   const subno = text(fd.get("subno"), 60);
   const subname = text(fd.get("subname"), 200);
