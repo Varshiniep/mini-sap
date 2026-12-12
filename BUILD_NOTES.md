@@ -34,7 +34,7 @@ database (58 tables across the `core`, `security`, `planning`, `vendor_ops`, `co
 - **No schema changes.** The only database write outside normal app use is
   `npm run db:demo-passwords`, which replaces the mock `password_hash` values so the demo can log in.
 - UI components are plain Tailwind (no shadcn/ui yet) so the app builds without extra registries.
-- `D+1`/`D+2` on the last two days of a month are blank because the database view looks ahead
+- `D+1`/`D+2` on the last one or two plan days of a month are blank (checked: 30 Nov has no D+1 or D+2) because the database view looks ahead
   within the same plan version only. Flag to the schema owner if they should look into the next
   month's plan.
 
