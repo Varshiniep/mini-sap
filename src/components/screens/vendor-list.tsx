@@ -1,0 +1,50 @@
+import Link from "next/link";
+import { prisma } from "@/lib/db";
+import { businessToday } from "@/lib/scope";
+import { activeOn } from "@/components/screens/vendor-detail";
+import { ComplianceBadge, moduleSubmissions, MODULES, MODULE_LABEL } from "@/components/screens/compliance";
+import { DataTable, Badge } from "@/components/ui";
+import { VENDOR_CATEGORY_LABEL, fmtDateTime } from "@/lib/format";
+
+/** One row per vendor with today's update status (blueprint 9.4). */
+export async function VendorStatusTable({ vendorIds, linkBase }: { vendorIds: string[] | null; linkBase: string }) {
+  const today = businessToday();
+  const vendors = await prisma.vendor.findMany({
+    where: vendorIds ? { vendor_id: { in: vendorIds } } : {},
+    include: {
+      vendor_material_allocation: { where: { status: "ACTIVE", ...activeOn() }, include: { shop: { include: { plant: true } }, material: true } },
+      mrp_vendor_assignment: { where: { status: "ACTIVE", ...activeOn() }, include: { mrp: true } },
+      vendor_daily_compliance: { where: { reporting_date: new Date(today) } },
+    },
+    orderBy: { vendor_code: "asc" },
+  });
+  const subs = await moduleSubmissions(vendors.map((v) => v.vendor_id), today);
+  const lastUpdate = (id: string) => {
+    const m = subs.get(id);
+    return m && m.size ? new Date(Math.max(...[...m.values()].map((d) => d.getTime()))) : null;
+  };
+
+  return (
+    <DataTable
+      rows={vendors}
+      rowKey={(v) => v.vendor_id}
+      columns={[
+        { key: "code", header: "Vendor", cell: (v) => <Link className="font-medium text-brand-600 hover:underline" href={`${linkBase}/${v.vendor_code}`}>{v.vendor_code} · {v.vendor_name}</Link> },
+        { key: "cat", header: "Category", cell: (v) => VENDOR_CATEGORY_LABEL[v.vendor_category] },
+        { key: "mrp", header: "MRP", cell: (v) => v.mrp_vendor_assignment[0]?.mrp.mrp_code ?? "" },
+        { key: "plant", header: "Plants", cell: (v) => [...new Set(v.vendor_material_allocation.map((a) => a.shop.plant.plant_code))].sort().join(", ") },
+        { key: "parts", header: "Parts", align: "right", cell: (v) => v.vendor_material_allocation.length },
+        ...MODULES.map((m) => ({
+          key: m,
+          header: MODULE_LABEL[m],
+          cell: (v: (typeof vendors)[number]) => {
+            if (m === "KD_STOCK" && !v.vendor_material_allocation.some((a) => a.material.material_type === "KD")) return <span className="text-slate-300">n/a</span>;
+            return subs.get(v.vendor_id)?.has(m) ? <Badge tone="green">Updated</Badge> : <Badge tone="grey">Pending</Badge>;
+          },
+        })),
+        { key: "last", header: "Last updated", cell: (v) => fmtDateTime(lastUpdate(v.vendor_id)) },
+        { key: "overall", header: "Today", cell: (v) => <ComplianceBadge status={v.vendor_daily_compliance[0]?.status} /> },
+      ]}
+    />
+  );
+}

@@ -1,0 +1,1289 @@
+generator client {
+  provider        = "prisma-client"
+  output          = "../src/generated/prisma"
+  previewFeatures = ["partialIndexes"]
+}
+
+datasource db {
+  provider = "postgresql"
+  schemas  = ["analytics", "compliance", "core", "integration", "planning", "reporting", "security", "vendor_ops"]
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model calculation_result {
+  calculation_result_id      String                       @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  calculation_run_id         String                       @db.Uuid
+  rule_version_id            String                       @db.Uuid
+  result_scope               String                       @db.VarChar(20)
+  reporting_date             DateTime                     @db.Date
+  vendor_id                  String                       @db.Uuid
+  allocation_id              String?                      @db.Uuid
+  mapping_id                 String?                      @db.Uuid
+  plan_version_id            String?                      @db.Uuid
+  plan_line_id               String?                      @db.Uuid
+  source_submission_id       String?                      @db.Uuid
+  requirement_source         String?                      @db.VarChar(20)
+  usable_stock_qty           Decimal?                     @db.Decimal(18, 3)
+  requirement_qty            Decimal?                     @db.Decimal(18, 3)
+  balance_qty                Decimal?                     @db.Decimal(18, 3)
+  shortage_qty               Decimal?                     @default(dbgenerated("GREATEST((- balance_qty), (0)::numeric)")) @db.Decimal(18, 3)
+  coverage_days              Decimal?                     @db.Decimal(12, 3)
+  coverage_hours             Decimal?                     @db.Decimal(12, 3)
+  input_refs                 Json?
+  calculated_at              DateTime                     @default(now()) @db.Timestamptz(6)
+  vendor_material_allocation vendor_material_allocation?  @relation(fields: [allocation_id], references: [allocation_id], onDelete: NoAction, onUpdate: NoAction)
+  calculation_run            calculation_run              @relation(fields: [calculation_run_id], references: [calculation_run_id], onDelete: NoAction, onUpdate: NoAction)
+  fg_l2_mapping              fg_l2_mapping?               @relation(fields: [mapping_id], references: [mapping_id], onDelete: NoAction, onUpdate: NoAction)
+  production_plan_line       production_plan_line?        @relation(fields: [plan_line_id], references: [plan_line_id], onDelete: NoAction, onUpdate: NoAction)
+  production_plan_version    production_plan_version?     @relation(fields: [plan_version_id], references: [plan_version_id], onDelete: NoAction, onUpdate: NoAction)
+  calculation_rule_version   calculation_rule_version     @relation(fields: [rule_version_id], references: [rule_version_id], onDelete: NoAction, onUpdate: NoAction)
+  vendor_submission          vendor_submission?           @relation(fields: [source_submission_id], references: [submission_id], onDelete: NoAction, onUpdate: NoAction)
+  vendor                     vendor                       @relation(fields: [vendor_id], references: [vendor_id], onDelete: NoAction, onUpdate: NoAction)
+  risk_assessment            risk_assessment[]
+  feasibility_input_snapshot feasibility_input_snapshot[]
+
+  @@index([allocation_id, reporting_date], map: "ix_calc_alloc_date")
+  @@schema("analytics")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model calculation_rule_version {
+  rule_version_id    String               @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  rule_code          String               @db.VarChar(40)
+  version_no         Int                  @db.SmallInt
+  description        String?              @db.VarChar(1000)
+  rule_config        Json
+  effective_from     DateTime             @db.Date
+  effective_to       DateTime?            @db.Date
+  approval_status    String               @default("WORKING_BASELINE") @db.VarChar(20)
+  calculation_result calculation_result[]
+
+  @@unique([rule_code, version_no], map: "uq_calc_rule")
+  @@schema("analytics")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model calculation_run {
+  calculation_run_id String               @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  run_type           String               @db.VarChar(20)
+  reporting_date     DateTime             @db.Date
+  triggered_by       String?              @db.Uuid
+  started_at         DateTime             @default(now()) @db.Timestamptz(6)
+  completed_at       DateTime?            @db.Timestamptz(6)
+  status             String               @default("RUNNING") @db.VarChar(20)
+  calculation_result calculation_result[]
+  app_user           app_user?            @relation(fields: [triggered_by], references: [user_id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@schema("analytics")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model report_comment {
+  report_comment_id String          @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  report_id         String          @db.Uuid
+  section_code      String?         @db.VarChar(50)
+  comment_type      String          @default("COMMENT") @db.VarChar(30)
+  comment_text      String          @db.VarChar(4000)
+  commented_by      String          @db.Uuid
+  created_at        DateTime        @default(now()) @db.Timestamptz(6)
+  app_user          app_user        @relation(fields: [commented_by], references: [user_id], onDelete: NoAction, onUpdate: NoAction)
+  report_snapshot   report_snapshot @relation(fields: [report_id], references: [report_id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@schema("analytics")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model report_export {
+  report_export_id String          @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  report_id        String          @db.Uuid
+  export_format    String          @db.VarChar(10)
+  file_reference   String?         @db.VarChar(500)
+  exported_by      String?         @db.Uuid
+  exported_at      DateTime        @default(now()) @db.Timestamptz(6)
+  app_user         app_user?       @relation(fields: [exported_by], references: [user_id], onDelete: NoAction, onUpdate: NoAction)
+  report_snapshot  report_snapshot @relation(fields: [report_id], references: [report_id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@schema("analytics")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model report_snapshot {
+  report_id                                      String            @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  report_code                                    String            @unique @db.VarChar(40)
+  report_type                                    String            @db.VarChar(30)
+  report_date                                    DateTime          @db.Date
+  mrp_id                                         String?           @db.Uuid
+  version_no                                     Int               @default(1) @db.SmallInt
+  supersedes_report_id                           String?           @db.Uuid
+  status                                         String            @default("DRAFT") @db.VarChar(30)
+  prepared_by                                    String?           @db.Uuid
+  checked_by                                     String?           @db.Uuid
+  sdh_details                                    String?           @db.VarChar(500)
+  submitted_at                                   DateTime?         @db.Timestamptz(6)
+  reviewed_by                                    String?           @db.Uuid
+  reviewed_at                                    DateTime?         @db.Timestamptz(6)
+  report_data                                    Json?
+  generated_at                                   DateTime          @default(now()) @db.Timestamptz(6)
+  report_comment                                 report_comment[]
+  report_export                                  report_export[]
+  app_user_report_snapshot_checked_byToapp_user  app_user?         @relation("report_snapshot_checked_byToapp_user", fields: [checked_by], references: [user_id], onDelete: NoAction, onUpdate: NoAction)
+  mrp                                            mrp?              @relation(fields: [mrp_id], references: [mrp_id], onDelete: NoAction, onUpdate: NoAction)
+  app_user_report_snapshot_prepared_byToapp_user app_user?         @relation("report_snapshot_prepared_byToapp_user", fields: [prepared_by], references: [user_id], onDelete: NoAction, onUpdate: NoAction)
+  app_user_report_snapshot_reviewed_byToapp_user app_user?         @relation("report_snapshot_reviewed_byToapp_user", fields: [reviewed_by], references: [user_id], onDelete: NoAction, onUpdate: NoAction)
+  report_snapshot                                report_snapshot?  @relation("report_snapshotToreport_snapshot", fields: [supersedes_report_id], references: [report_id], onDelete: NoAction, onUpdate: NoAction)
+  other_report_snapshot                          report_snapshot[] @relation("report_snapshotToreport_snapshot")
+
+  @@unique([report_type, report_date, mrp_id, version_no], map: "uq_report_version")
+  @@index([report_date, report_type], map: "ix_report_date")
+  @@schema("analytics")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model risk_assessment {
+  risk_assessment_id         String                      @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  reporting_date             DateTime                    @db.Date
+  assessed_at                DateTime                    @default(now()) @db.Timestamptz(6)
+  risk_category              String                      @db.VarChar(20)
+  risk_level                 String?                     @db.VarChar(15)
+  data_status                String                      @default("CURRENT") @db.VarChar(10)
+  vendor_id                  String                      @db.Uuid
+  allocation_id              String?                     @db.Uuid
+  mapping_id                 String?                     @db.Uuid
+  responsible_mrp_id         String?                     @db.Uuid
+  calculation_result_id      String?                     @db.Uuid
+  risk_rule_version_id       String?                     @db.Uuid
+  source_submission_id       String?                     @db.Uuid
+  plan_version_id            String?                     @db.Uuid
+  reason                     String                      @db.VarChar(1000)
+  previous_risk_level        String?                     @db.VarChar(15)
+  vendor_material_allocation vendor_material_allocation? @relation(fields: [allocation_id], references: [allocation_id], onDelete: NoAction, onUpdate: NoAction)
+  calculation_result         calculation_result?         @relation(fields: [calculation_result_id], references: [calculation_result_id], onDelete: NoAction, onUpdate: NoAction)
+  fg_l2_mapping              fg_l2_mapping?              @relation(fields: [mapping_id], references: [mapping_id], onDelete: NoAction, onUpdate: NoAction)
+  production_plan_version    production_plan_version?    @relation(fields: [plan_version_id], references: [plan_version_id], onDelete: NoAction, onUpdate: NoAction)
+  mrp                        mrp?                        @relation(fields: [responsible_mrp_id], references: [mrp_id], onDelete: NoAction, onUpdate: NoAction)
+  risk_rule_version          risk_rule_version?          @relation(fields: [risk_rule_version_id], references: [risk_rule_version_id], onDelete: NoAction, onUpdate: NoAction)
+  vendor_submission          vendor_submission?          @relation(fields: [source_submission_id], references: [submission_id], onDelete: NoAction, onUpdate: NoAction)
+  vendor                     vendor                      @relation(fields: [vendor_id], references: [vendor_id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@index([reporting_date, risk_level, risk_category], map: "ix_risk_date")
+  @@index([vendor_id, reporting_date], map: "ix_risk_vendor")
+  @@schema("analytics")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model risk_rule_version {
+  risk_rule_version_id String            @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  risk_category        String            @db.VarChar(20)
+  version_no           Int               @db.SmallInt
+  rule_config          Json
+  description          String?           @db.VarChar(1000)
+  effective_from       DateTime          @db.Date
+  effective_to         DateTime?         @db.Date
+  approval_status      String            @default("WORKING_BASELINE") @db.VarChar(20)
+  risk_assessment      risk_assessment[]
+
+  @@unique([risk_category, version_no], map: "uq_risk_rule")
+  @@schema("analytics")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model checklist_parameter {
+  checklist_parameter_id     String               @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  checklist_template_id      String               @db.Uuid
+  parameter_code             String               @db.VarChar(20)
+  parameter_name             String               @db.VarChar(300)
+  sequence_no                Int                  @db.SmallInt
+  response_type              String               @db.VarChar(20)
+  is_mandatory               Boolean              @default(true)
+  participates_in_escalation Boolean              @default(true)
+  validation_config          Json?
+  response_options           Json?
+  checklist_template         checklist_template   @relation(fields: [checklist_template_id], references: [checklist_template_id], onDelete: NoAction, onUpdate: NoAction)
+  checklist_response         checklist_response[]
+
+  @@unique([checklist_template_id, parameter_code], map: "uq_param_code")
+  @@unique([checklist_template_id, sequence_no], map: "uq_param_seq")
+  @@schema("compliance")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model checklist_response {
+  checklist_response_id  String              @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  submission_id          String              @db.Uuid
+  vendor_id              String              @db.Uuid
+  module_code            String              @default("CHECKLIST") @db.VarChar(20)
+  checklist_parameter_id String              @db.Uuid
+  response_bool          Boolean?
+  response_number        Decimal?            @db.Decimal(18, 3)
+  response_text          String?             @db.VarChar(1000)
+  response_date          DateTime?           @db.Date
+  is_answered            Boolean?            @default(dbgenerated("((response_bool IS NOT NULL) OR (response_number IS NOT NULL) OR (response_text IS NOT NULL) OR (response_date IS NOT NULL))"))
+  remarks                String?             @db.VarChar(1000)
+  checklist_parameter    checklist_parameter @relation(fields: [checklist_parameter_id], references: [checklist_parameter_id], onDelete: NoAction, onUpdate: NoAction)
+  vendor_submission      vendor_submission   @relation(fields: [submission_id, vendor_id, module_code], references: [submission_id, vendor_id, module_code], onDelete: NoAction, onUpdate: NoAction, map: "fk_resp_sub")
+
+  @@unique([submission_id, checklist_parameter_id], map: "uq_resp")
+  @@index([checklist_parameter_id], map: "ix_resp_param")
+  @@schema("compliance")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model checklist_template {
+  checklist_template_id      String                @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  template_code              String                @unique(map: "uq_checklist_one_active", where: raw("is_active")) @db.VarChar(30)
+  version_no                 Int                   @db.SmallInt
+  template_name              String                @db.VarChar(150)
+  effective_from             DateTime              @db.Date
+  effective_to               DateTime?             @db.Date
+  is_active                  Boolean               @default(true)
+  approved_by                String?               @db.VarChar(150)
+  created_at                 DateTime              @default(now()) @db.Timestamptz(6)
+  approval_status            String                @default("DRAFT") @db.VarChar(20)
+  escalation_parameter_count Int                   @default(15) @db.SmallInt
+  source_reference           String?               @db.VarChar(300)
+  checklist_parameter        checklist_parameter[]
+  vendor_submission          vendor_submission[]
+
+  @@unique([template_code, version_no], map: "uq_checklist_template")
+  @@schema("compliance")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model compliance_instance {
+  compliance_instance_id     String                   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  requirement_id             String                   @db.Uuid
+  vendor_id                  String                   @db.Uuid
+  reporting_date             DateTime                 @db.Date
+  responsible_mrp_id         String?                  @db.Uuid
+  due_at                     DateTime?                @db.Timestamptz(6)
+  stage1_alert_at            DateTime?                @db.Timestamptz(6)
+  grace_end_at               DateTime?                @db.Timestamptz(6)
+  stage2_escalation_at       DateTime?                @db.Timestamptz(6)
+  status                     String                   @default("PENDING") @db.VarChar(30)
+  completed_submission_id    String?                  @db.Uuid
+  completed_at               DateTime?                @db.Timestamptz(6)
+  missing_item_count         Int?                     @db.SmallInt
+  created_at                 DateTime                 @default(now()) @db.Timestamptz(6)
+  vendor_daily_compliance_id String?                  @db.Uuid
+  applicable_item_count      Int?                     @db.SmallInt
+  covered_item_count         Int?                     @db.SmallInt
+  evaluated_at               DateTime?                @db.Timestamptz(6)
+  vendor_submission          vendor_submission?       @relation(fields: [completed_submission_id], references: [submission_id], onDelete: NoAction, onUpdate: NoAction)
+  update_requirement         update_requirement       @relation(fields: [requirement_id], references: [requirement_id], onDelete: NoAction, onUpdate: NoAction)
+  mrp                        mrp?                     @relation(fields: [responsible_mrp_id], references: [mrp_id], onDelete: NoAction, onUpdate: NoAction)
+  vendor_daily_compliance    vendor_daily_compliance? @relation(fields: [vendor_daily_compliance_id], references: [vendor_daily_compliance_id], onDelete: NoAction, onUpdate: NoAction)
+  vendor                     vendor                   @relation(fields: [vendor_id], references: [vendor_id], onDelete: NoAction, onUpdate: NoAction)
+  escalation_event           escalation_event[]
+
+  @@unique([requirement_id, vendor_id, reporting_date], map: "uq_compliance")
+  @@index([status, stage2_escalation_at], map: "ix_ci_status")
+  @@index([vendor_daily_compliance_id], map: "ix_ci_vdc")
+  @@index([vendor_id, reporting_date], map: "ix_ci_vendor_date")
+  @@schema("compliance")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model escalation_event {
+  escalation_event_id        String                  @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  compliance_instance_id     String?                 @db.Uuid
+  stage                      Int                     @db.SmallInt
+  idempotency_key            String                  @unique @db.VarChar(120)
+  scheduled_at               DateTime                @db.Timestamptz(6)
+  triggered_at               DateTime?               @db.Timestamptz(6)
+  status                     String                  @default("SCHEDULED") @db.VarChar(20)
+  suppressed_reason          String?                 @db.VarChar(300)
+  missing_items              Json?
+  vendor_daily_compliance_id String                  @db.Uuid
+  compliance_instance        compliance_instance?    @relation(fields: [compliance_instance_id], references: [compliance_instance_id], onDelete: NoAction, onUpdate: NoAction)
+  vendor_daily_compliance    vendor_daily_compliance @relation(fields: [vendor_daily_compliance_id], references: [vendor_daily_compliance_id], onDelete: NoAction, onUpdate: NoAction)
+  escalation_recipient       escalation_recipient[]
+  notification               notification[]
+
+  @@unique([vendor_daily_compliance_id, stage], map: "uq_escalation_vendor_day_stage")
+  @@schema("compliance")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This table contains exclusion constraints and requires additional setup for migrations. Visit https://pris.ly/d/exclusion-constraints for more info.
+model escalation_policy {
+  policy_id               String                    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  policy_code             String                    @db.VarChar(40)
+  due_time                DateTime                  @db.Time(6)
+  stage1_time             DateTime                  @db.Time(6)
+  grace_end_time          DateTime                  @db.Time(6)
+  stage2_time             DateTime                  @db.Time(6)
+  stage1_recipient_roles  String[]                  @db.VarChar(20)
+  stage2_recipient_roles  String[]                  @db.VarChar(20)
+  business_timezone       String                    @default("Asia/Kolkata") @db.VarChar(40)
+  effective_from          DateTime                  @db.Date
+  effective_to            DateTime?                 @db.Date
+  approval_status         String                    @default("WORKING_BASELINE") @db.VarChar(20)
+  vendor_daily_compliance vendor_daily_compliance[]
+
+  @@unique([policy_code, effective_from], map: "uq_policy")
+  @@schema("compliance")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model escalation_recipient {
+  escalation_recipient_id String           @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  escalation_event_id     String           @db.Uuid
+  recipient_user_id       String?          @db.Uuid
+  recipient_role          String           @db.VarChar(20)
+  recipient_email         String?          @db.VarChar(200)
+  channel                 String           @default("EMAIL") @db.VarChar(10)
+  delivery_status         String           @default("PENDING") @db.VarChar(20)
+  sent_at                 DateTime?        @db.Timestamptz(6)
+  error_message           String?          @db.VarChar(500)
+  escalation_event        escalation_event @relation(fields: [escalation_event_id], references: [escalation_event_id], onDelete: NoAction, onUpdate: NoAction)
+  app_user                app_user?        @relation(fields: [recipient_user_id], references: [user_id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@schema("compliance")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model notification {
+  notification_id     String            @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  user_id             String            @db.Uuid
+  notification_type   String            @db.VarChar(30)
+  title               String            @db.VarChar(200)
+  message             String?           @db.VarChar(2000)
+  related_entity_type String?           @db.VarChar(50)
+  related_entity_id   String?           @db.Uuid
+  escalation_event_id String?           @db.Uuid
+  created_at          DateTime          @default(now()) @db.Timestamptz(6)
+  read_at             DateTime?         @db.Timestamptz(6)
+  escalation_event    escalation_event? @relation(fields: [escalation_event_id], references: [escalation_event_id], onDelete: NoAction, onUpdate: NoAction)
+  app_user            app_user          @relation(fields: [user_id], references: [user_id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@index([user_id, read_at], map: "ix_notif_user")
+  @@schema("compliance")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model update_requirement {
+  requirement_id             String                @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  requirement_code           String                @db.VarChar(40)
+  module_code                String                @db.VarChar(20)
+  frequency                  String                @db.VarChar(20)
+  weekdays                   Int[]                 @default([1, 2, 3, 4, 5, 6]) @db.SmallInt
+  interval_hours             Int?                  @db.SmallInt
+  due_time                   DateTime?             @db.Time(6)
+  applies_to_vendor_category String[]              @db.VarChar(20)
+  effective_from             DateTime              @db.Date
+  effective_to               DateTime?             @db.Date
+  approval_status            String                @default("WORKING_BASELINE") @db.VarChar(20)
+  display_name               String?               @db.VarChar(80)
+  is_mandatory_daily         Boolean               @default(true)
+  applicability_rule         String                @default("ALWAYS") @db.VarChar(30)
+  compliance_instance        compliance_instance[]
+
+  @@unique([requirement_code, effective_from], map: "uq_update_req")
+  @@schema("compliance")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model vendor_daily_compliance {
+  vendor_daily_compliance_id String                @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  vendor_id                  String                @db.Uuid
+  reporting_date             DateTime              @db.Date
+  policy_id                  String                @db.Uuid
+  responsible_mrp_id         String?               @db.Uuid
+  due_at                     DateTime              @db.Timestamptz(6)
+  stage1_at                  DateTime              @db.Timestamptz(6)
+  grace_end_at               DateTime              @db.Timestamptz(6)
+  stage2_at                  DateTime              @db.Timestamptz(6)
+  applicable_module_count    Int                   @db.SmallInt
+  completed_module_count     Int                   @db.SmallInt
+  missing_modules            String[]              @default([]) @db.VarChar(20)
+  completed_at               DateTime?             @db.Timestamptz(6)
+  status                     String                @db.VarChar(30)
+  evaluated_at               DateTime              @db.Timestamptz(6)
+  compliance_instance        compliance_instance[]
+  escalation_event           escalation_event[]
+  escalation_policy          escalation_policy     @relation(fields: [policy_id], references: [policy_id], onDelete: NoAction, onUpdate: NoAction)
+  mrp                        mrp?                  @relation(fields: [responsible_mrp_id], references: [mrp_id], onDelete: NoAction, onUpdate: NoAction)
+  vendor                     vendor                @relation(fields: [vendor_id], references: [vendor_id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@unique([vendor_id, reporting_date], map: "uq_vendor_daily_compliance")
+  @@index([reporting_date, status], map: "ix_vdc_status")
+  @@schema("compliance")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model fg_l2_mapping {
+  mapping_id                 String                     @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  mapping_code               String                     @unique @db.VarChar(30)
+  fg_allocation_id           String                     @db.Uuid
+  vendor_id                  String                     @db.Uuid
+  l2_material_id             String                     @db.Uuid
+  sub_vendor_id              String                     @db.Uuid
+  vendor_fg_part_number      String?                    @db.VarChar(60)
+  vendor_fg_part_name        String?                    @db.VarChar(200)
+  usage_qty_per_fg           Decimal                    @default(1) @db.Decimal(18, 3)
+  source_type                String                     @db.VarChar(5)
+  location                   String?                    @db.VarChar(200)
+  effective_from             DateTime                   @db.Date
+  effective_to               DateTime?                  @db.Date
+  status                     String                     @default("ACTIVE") @db.VarChar(20)
+  remarks                    String?                    @db.VarChar(500)
+  created_at                 DateTime                   @default(now()) @db.Timestamptz(6)
+  calculation_result         calculation_result[]
+  risk_assessment            risk_assessment[]
+  material                   material                   @relation(fields: [l2_material_id], references: [material_id], onDelete: NoAction, onUpdate: NoAction)
+  sub_vendor                 sub_vendor                 @relation(fields: [sub_vendor_id], references: [sub_vendor_id], onDelete: NoAction, onUpdate: NoAction)
+  vendor_material_allocation vendor_material_allocation @relation(fields: [fg_allocation_id, vendor_id], references: [allocation_id, vendor_id], onDelete: NoAction, onUpdate: NoAction, map: "fk_l2map_alloc")
+  l2_stock_position          l2_stock_position[]
+
+  @@unique([fg_allocation_id, l2_material_id, sub_vendor_id, effective_from], map: "uq_l2map_line")
+  @@unique([mapping_id, vendor_id], map: "uq_l2map_vendor")
+  @@index([l2_material_id], map: "ix_l2map_l2")
+  @@schema("core")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model material {
+  material_id                String                       @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  material_number            String                       @unique @db.VarChar(40)
+  material_name              String                       @db.VarChar(200)
+  material_type              String                       @db.VarChar(10)
+  part_level                 String                       @default("END_PART") @db.VarChar(10)
+  material_category          String?                      @db.VarChar(100)
+  is_active                  Boolean                      @default(true)
+  created_at                 DateTime                     @default(now()) @db.Timestamptz(6)
+  updated_at                 DateTime                     @default(now()) @db.Timestamptz(6)
+  fg_l2_mapping              fg_l2_mapping[]
+  material_coverage_norm     material_coverage_norm[]
+  vendor_material_allocation vendor_material_allocation[]
+  sap_mrp_requirement        sap_mrp_requirement[]
+
+  @@schema("core")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model material_coverage_norm {
+  norm_id         String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  norm_code       String    @unique @db.VarChar(40)
+  material_id     String?   @db.Uuid
+  shop_id         String?   @db.Uuid
+  vendor_category String?   @db.VarChar(20)
+  material_type   String?   @db.VarChar(10)
+  target_days     Decimal   @db.Decimal(12, 3)
+  warning_days    Decimal?  @db.Decimal(12, 3)
+  critical_days   Decimal?  @db.Decimal(12, 3)
+  effective_from  DateTime  @db.Date
+  effective_to    DateTime? @db.Date
+  approval_status String    @default("WORKING_BASELINE") @db.VarChar(20)
+  approved_by     String?   @db.VarChar(150)
+  remarks         String?   @db.VarChar(500)
+  material        material? @relation(fields: [material_id], references: [material_id], onDelete: NoAction, onUpdate: NoAction)
+  shop            shop?     @relation(fields: [shop_id], references: [shop_id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@schema("core")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model mrp {
+  mrp_id                  String                    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  mrp_code                String                    @unique @db.VarChar(20)
+  user_id                 String                    @unique @db.Uuid
+  mrp_name                String                    @db.VarChar(150)
+  department              String                    @default("Material Control") @db.VarChar(100)
+  handover_status         String                    @default("NONE") @db.VarChar(20)
+  handover_to_mrp_id      String?                   @db.Uuid
+  is_active               Boolean                   @default(true)
+  created_at              DateTime                  @default(now()) @db.Timestamptz(6)
+  report_snapshot         report_snapshot[]
+  risk_assessment         risk_assessment[]
+  compliance_instance     compliance_instance[]
+  vendor_daily_compliance vendor_daily_compliance[]
+  mrp                     mrp?                      @relation("mrpTomrp", fields: [handover_to_mrp_id], references: [mrp_id], onDelete: NoAction, onUpdate: NoAction)
+  other_mrp               mrp[]                     @relation("mrpTomrp")
+  app_user                app_user                  @relation(fields: [user_id], references: [user_id], onDelete: NoAction, onUpdate: NoAction)
+  mrp_vendor_assignment   mrp_vendor_assignment[]
+  feasibility_assessment  feasibility_assessment[]
+  plan_change_line        plan_change_line[]
+  vendor_followup         vendor_followup[]
+
+  @@schema("core")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This table contains exclusion constraints and requires additional setup for migrations. Visit https://pris.ly/d/exclusion-constraints for more info.
+model mrp_vendor_assignment {
+  assignment_id   String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  assignment_code String    @unique @db.VarChar(30)
+  mrp_id          String    @db.Uuid
+  vendor_id       String    @db.Uuid
+  effective_from  DateTime  @db.Date
+  effective_to    DateTime? @db.Date
+  status          String    @default("ACTIVE") @db.VarChar(20)
+  assigned_by     String?   @db.VarChar(150)
+  reason          String?   @db.VarChar(300)
+  created_at      DateTime  @default(now()) @db.Timestamptz(6)
+  mrp             mrp       @relation(fields: [mrp_id], references: [mrp_id], onDelete: NoAction, onUpdate: NoAction)
+  vendor          vendor    @relation(fields: [vendor_id], references: [vendor_id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@index([mrp_id, effective_from], map: "ix_assign_mrp")
+  @@schema("core")
+}
+
+model plant {
+  plant_id        String            @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  plant_code      String            @unique @db.VarChar(10)
+  plant_name      String            @db.VarChar(100)
+  is_active       Boolean           @default(true)
+  created_at      DateTime          @default(now()) @db.Timestamptz(6)
+  updated_at      DateTime          @default(now()) @db.Timestamptz(6)
+  shop            shop[]
+  slot_definition slot_definition[]
+
+  @@schema("core")
+}
+
+model shop {
+  shop_id                    String                       @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  plant_id                   String                       @db.Uuid
+  shop_code                  String                       @db.VarChar(20)
+  shop_name                  String                       @db.VarChar(100)
+  is_active                  Boolean                      @default(true)
+  created_at                 DateTime                     @default(now()) @db.Timestamptz(6)
+  updated_at                 DateTime                     @default(now()) @db.Timestamptz(6)
+  material_coverage_norm     material_coverage_norm[]
+  plant                      plant                        @relation(fields: [plant_id], references: [plant_id], onDelete: NoAction, onUpdate: NoAction)
+  vendor_material_allocation vendor_material_allocation[]
+  sap_mrp_requirement        sap_mrp_requirement[]
+
+  @@unique([plant_id, shop_code], map: "uq_shop_plant_code")
+  @@schema("core")
+}
+
+model sub_vendor {
+  sub_vendor_id   String          @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  sub_vendor_code String          @unique @db.VarChar(30)
+  sub_vendor_name String          @db.VarChar(200)
+  location        String?         @db.VarChar(200)
+  is_active       Boolean         @default(true)
+  created_at      DateTime        @default(now()) @db.Timestamptz(6)
+  fg_l2_mapping   fg_l2_mapping[]
+
+  @@schema("core")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model vendor {
+  vendor_id                  String                       @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  vendor_code                String                       @unique @db.VarChar(30)
+  supplier_code              String?                      @unique @db.VarChar(30)
+  vendor_name                String                       @db.VarChar(200)
+  vendor_category            String                       @db.VarChar(20)
+  buyer_name                 String?                      @db.VarChar(100)
+  department                 String?                      @db.VarChar(100)
+  contact_person             String?                      @db.VarChar(100)
+  email                      String?                      @db.VarChar(200)
+  phone                      String?                      @db.VarChar(30)
+  address_line               String?                      @db.VarChar(300)
+  vicinity                   String?                      @db.VarChar(100)
+  region                     String?                      @db.VarChar(100)
+  village                    String?                      @db.VarChar(100)
+  town                       String?                      @db.VarChar(100)
+  district                   String?                      @db.VarChar(100)
+  state                      String?                      @db.VarChar(100)
+  country                    String                       @default("India") @db.VarChar(100)
+  account_status             String                       @default("ACTIVE") @db.VarChar(20)
+  created_at                 DateTime                     @default(now()) @db.Timestamptz(6)
+  updated_at                 DateTime                     @default(now()) @db.Timestamptz(6)
+  calculation_result         calculation_result[]
+  risk_assessment            risk_assessment[]
+  compliance_instance        compliance_instance[]
+  vendor_daily_compliance    vendor_daily_compliance[]
+  mrp_vendor_assignment      mrp_vendor_assignment[]
+  vendor_material_allocation vendor_material_allocation[]
+  app_user                   app_user[]
+  vendor_followup            vendor_followup[]
+  vendor_submission          vendor_submission[]
+
+  @@schema("core")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This table contains exclusion constraints and requires additional setup for migrations. Visit https://pris.ly/d/exclusion-constraints for more info.
+model vendor_material_allocation {
+  allocation_id          String                   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  allocation_code        String                   @unique @db.VarChar(30)
+  vendor_id              String                   @db.Uuid
+  material_id            String                   @db.Uuid
+  shop_id                String                   @db.Uuid
+  effective_from         DateTime                 @db.Date
+  effective_to           DateTime?                @db.Date
+  version_no             Int                      @default(1) @db.SmallInt
+  status                 String                   @default("ACTIVE") @db.VarChar(20)
+  authorised_by          String?                  @db.VarChar(150)
+  source_system          String                   @default("SAP") @db.VarChar(20)
+  source_record_key      String?                  @db.VarChar(100)
+  import_batch_id        String?                  @db.Uuid
+  created_at             DateTime                 @default(now()) @db.Timestamptz(6)
+  supply_share_pct       Decimal                  @default(100) @db.Decimal(5, 2)
+  calculation_result     calculation_result[]
+  risk_assessment        risk_assessment[]
+  fg_l2_mapping          fg_l2_mapping[]
+  import_batch           import_batch?            @relation(fields: [import_batch_id], references: [import_batch_id], onDelete: NoAction, onUpdate: NoAction, map: "fk_alloc_import")
+  material               material                 @relation(fields: [material_id], references: [material_id], onDelete: NoAction, onUpdate: NoAction)
+  shop                   shop                     @relation(fields: [shop_id], references: [shop_id], onDelete: NoAction, onUpdate: NoAction)
+  vendor                 vendor                   @relation(fields: [vendor_id], references: [vendor_id], onDelete: NoAction, onUpdate: NoAction)
+  feasibility_assessment feasibility_assessment[]
+  plan_change_line       plan_change_line[]
+  production_plan_line   production_plan_line[]
+  slot_demand            slot_demand[]
+  fg_coverage_detail     fg_coverage_detail[]
+  fg_stock_position      fg_stock_position[]
+  kd_stock_position      kd_stock_position[]
+  rolling_plan_slot      rolling_plan_slot[]
+  vendor_followup        vendor_followup[]
+
+  @@unique([allocation_id, vendor_id], map: "uq_alloc_vendor")
+  @@index([material_id, shop_id], map: "ix_alloc_material")
+  @@index([vendor_id, effective_from], map: "ix_alloc_vendor")
+  @@schema("core")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model import_batch {
+  import_batch_id            String                       @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  import_type                String                       @db.VarChar(30)
+  source_system              String                       @default("SAP_EXCEL") @db.VarChar(30)
+  file_name                  String                       @db.VarChar(255)
+  file_hash                  String?                      @db.VarChar(128)
+  import_version             String?                      @db.VarChar(30)
+  uploaded_by                String?                      @db.Uuid
+  imported_at                DateTime                     @default(now()) @db.Timestamptz(6)
+  status                     String                       @default("RECEIVED") @db.VarChar(20)
+  total_rows                 Int                          @default(0)
+  valid_rows                 Int                          @default(0)
+  rejected_rows              Int                          @default(0)
+  duplicate_rows             Int                          @default(0)
+  metadata                   Json?
+  vendor_material_allocation vendor_material_allocation[]
+  app_user                   app_user?                    @relation(fields: [uploaded_by], references: [user_id], onDelete: NoAction, onUpdate: NoAction)
+  import_row                 import_row[]
+  production_plan_version    production_plan_version[]
+  sap_mrp_requirement        sap_mrp_requirement[]
+
+  @@schema("integration")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model import_row {
+  import_row_id       String                @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  import_batch_id     String                @db.Uuid
+  row_number          Int
+  raw_data            Json
+  material_number     String?               @db.VarChar(40)
+  plant_code          String?               @db.VarChar(10)
+  shop_code           String?               @db.VarChar(20)
+  requirement_date    DateTime?             @db.Date
+  requirement_qty     Decimal?              @db.Decimal(18, 3)
+  validation_status   String                @db.VarChar(20)
+  error_details       String?               @db.VarChar(1000)
+  import_batch        import_batch          @relation(fields: [import_batch_id], references: [import_batch_id], onDelete: NoAction, onUpdate: NoAction)
+  sap_mrp_requirement sap_mrp_requirement[]
+
+  @@unique([import_batch_id, row_number], map: "uq_import_row")
+  @@schema("integration")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model feasibility_assessment {
+  assessment_id               String                       @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  change_request_id           String                       @db.Uuid
+  allocation_id               String                       @db.Uuid
+  version_no                  Int                          @default(1) @db.SmallInt
+  mrp_id                      String                       @db.Uuid
+  original_requirement_qty    Decimal?                     @db.Decimal(18, 3)
+  revised_requirement_qty     Decimal?                     @db.Decimal(18, 3)
+  available_fg_stock_qty      Decimal?                     @db.Decimal(18, 3)
+  fg_coverage_days            Decimal?                     @db.Decimal(12, 3)
+  l2_availability_note        String?                      @db.VarChar(1000)
+  kd_availability_note        String?                      @db.VarChar(1000)
+  supply_commitment_note      String?                      @db.VarChar(1000)
+  expected_replenishment_note String?                      @db.VarChar(1000)
+  rolling_plan_position_note  String?                      @db.VarChar(1000)
+  bottleneck                  String?                      @db.VarChar(1000)
+  mrp_remarks                 String?                      @db.VarChar(2000)
+  feasibility_result          String?                      @db.VarChar(40)
+  investigated_at             DateTime?                    @db.Timestamptz(6)
+  review_status               String                       @default("PENDING") @db.VarChar(30)
+  reviewed_by                 String?                      @db.Uuid
+  reviewed_at                 DateTime?                    @db.Timestamptz(6)
+  chief_mrp_comments          String?                      @db.VarChar(2000)
+  created_at                  DateTime                     @default(now()) @db.Timestamptz(6)
+  vendor_material_allocation  vendor_material_allocation   @relation(fields: [allocation_id], references: [allocation_id], onDelete: NoAction, onUpdate: NoAction)
+  plan_change_request         plan_change_request          @relation(fields: [change_request_id], references: [change_request_id], onDelete: NoAction, onUpdate: NoAction)
+  mrp                         mrp                          @relation(fields: [mrp_id], references: [mrp_id], onDelete: NoAction, onUpdate: NoAction)
+  app_user                    app_user?                    @relation(fields: [reviewed_by], references: [user_id], onDelete: NoAction, onUpdate: NoAction)
+  feasibility_input_snapshot  feasibility_input_snapshot[]
+
+  @@unique([change_request_id, allocation_id, version_no], map: "uq_feasibility")
+  @@schema("planning")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model feasibility_input_snapshot {
+  snapshot_id            String                 @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  assessment_id          String                 @db.Uuid
+  source_type            String                 @db.VarChar(20)
+  source_submission_id   String?                @db.Uuid
+  calculation_result_id  String?                @db.Uuid
+  snapshot_data          Json
+  captured_at            DateTime               @default(now()) @db.Timestamptz(6)
+  feasibility_assessment feasibility_assessment @relation(fields: [assessment_id], references: [assessment_id], onDelete: NoAction, onUpdate: NoAction)
+  calculation_result     calculation_result?    @relation(fields: [calculation_result_id], references: [calculation_result_id], onDelete: NoAction, onUpdate: NoAction)
+  vendor_submission      vendor_submission?     @relation(fields: [source_submission_id], references: [submission_id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@schema("planning")
+}
+
+model plan_change_line {
+  change_line_id             String                     @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  change_request_id          String                     @db.Uuid
+  allocation_id              String                     @db.Uuid
+  requirement_date           DateTime                   @db.Date
+  original_qty               Decimal?                   @db.Decimal(18, 3)
+  revised_qty                Decimal?                   @db.Decimal(18, 3)
+  difference_qty             Decimal?                   @default(dbgenerated("(COALESCE(revised_qty, (0)::numeric) - COALESCE(original_qty, (0)::numeric))")) @db.Decimal(18, 3)
+  responsible_mrp_id         String?                    @db.Uuid
+  notified_at                DateTime?                  @db.Timestamptz(6)
+  vendor_material_allocation vendor_material_allocation @relation(fields: [allocation_id], references: [allocation_id], onDelete: NoAction, onUpdate: NoAction)
+  plan_change_request        plan_change_request        @relation(fields: [change_request_id], references: [change_request_id], onDelete: NoAction, onUpdate: NoAction)
+  mrp                        mrp?                       @relation(fields: [responsible_mrp_id], references: [mrp_id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@unique([change_request_id, allocation_id, requirement_date], map: "uq_pcr_line")
+  @@schema("planning")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model plan_change_request {
+  change_request_id                                                                        String                   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  change_code                                                                              String                   @unique @db.VarChar(30)
+  production_plan_id                                                                       String                   @db.Uuid
+  original_version_id                                                                      String                   @db.Uuid
+  revised_version_id                                                                       String                   @db.Uuid
+  revision_date                                                                            DateTime                 @db.Date
+  revision_reason                                                                          String?                  @db.VarChar(500)
+  status                                                                                   String                   @default("OPEN") @db.VarChar(30)
+  created_at                                                                               DateTime                 @default(now()) @db.Timestamptz(6)
+  feasibility_assessment                                                                   feasibility_assessment[]
+  plan_change_line                                                                         plan_change_line[]
+  production_plan_version_plan_change_request_original_version_idToproduction_plan_version production_plan_version  @relation("plan_change_request_original_version_idToproduction_plan_version", fields: [original_version_id], references: [plan_version_id], onDelete: NoAction, onUpdate: NoAction)
+  production_plan                                                                          production_plan          @relation(fields: [production_plan_id], references: [production_plan_id], onDelete: NoAction, onUpdate: NoAction)
+  production_plan_version_plan_change_request_revised_version_idToproduction_plan_version  production_plan_version  @relation("plan_change_request_revised_version_idToproduction_plan_version", fields: [revised_version_id], references: [plan_version_id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@schema("planning")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model production_plan {
+  production_plan_id      String                   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  plan_code               String                   @unique @db.VarChar(30)
+  plan_name               String?                  @db.VarChar(150)
+  horizon_start_date      DateTime                 @db.Date
+  horizon_end_date        DateTime                 @db.Date
+  created_at              DateTime                 @default(now()) @db.Timestamptz(6)
+  plan_change_request     plan_change_request[]
+  production_plan_version production_plan_version?
+
+  @@schema("planning")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model production_plan_line {
+  plan_line_id               String                     @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  plan_version_id            String                     @db.Uuid
+  allocation_id              String                     @db.Uuid
+  requirement_date           DateTime                   @db.Date
+  requirement_qty            Decimal                    @db.Decimal(18, 3)
+  source_row_key             String?                    @db.VarChar(100)
+  created_at                 DateTime                   @default(now()) @db.Timestamptz(6)
+  calculation_result         calculation_result[]
+  vendor_material_allocation vendor_material_allocation @relation(fields: [allocation_id], references: [allocation_id], onDelete: NoAction, onUpdate: NoAction)
+  production_plan_version    production_plan_version    @relation(fields: [plan_version_id], references: [plan_version_id], onDelete: NoAction, onUpdate: NoAction)
+  fg_coverage_detail         fg_coverage_detail[]
+  fg_stock_position          fg_stock_position[]
+  l2_stock_position          l2_stock_position[]
+  rolling_plan_slot          rolling_plan_slot[]
+
+  @@unique([plan_version_id, allocation_id, requirement_date], map: "uq_plan_line")
+  @@unique([plan_line_id, allocation_id], map: "uq_plan_line_alloc")
+  @@index([allocation_id, requirement_date], map: "ix_planline_alloc")
+  @@index([requirement_date], map: "ix_planline_date")
+  @@schema("planning")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model production_plan_version {
+  plan_version_id                                                                      String                    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  production_plan_id                                                                   String                    @unique(map: "uq_plan_one_active_version", where: raw("((status)::text = 'ACTIVE'::text)")) @db.Uuid
+  version_no                                                                           Int                       @db.SmallInt
+  planning_date                                                                        DateTime                  @db.Date
+  status                                                                               String                    @default("ACTIVE") @db.VarChar(20)
+  supersedes_version_id                                                                String?                   @db.Uuid
+  revision_date                                                                        DateTime?                 @db.Date
+  revision_reason                                                                      String?                   @db.VarChar(500)
+  published_by                                                                         String?                   @db.Uuid
+  published_at                                                                         DateTime?                 @db.Timestamptz(6)
+  import_batch_id                                                                      String?                   @db.Uuid
+  created_at                                                                           DateTime                  @default(now()) @db.Timestamptz(6)
+  calculation_result                                                                   calculation_result[]
+  risk_assessment                                                                      risk_assessment[]
+  plan_change_request_plan_change_request_original_version_idToproduction_plan_version plan_change_request[]     @relation("plan_change_request_original_version_idToproduction_plan_version")
+  plan_change_request_plan_change_request_revised_version_idToproduction_plan_version  plan_change_request[]     @relation("plan_change_request_revised_version_idToproduction_plan_version")
+  production_plan_line                                                                 production_plan_line[]
+  import_batch                                                                         import_batch?             @relation(fields: [import_batch_id], references: [import_batch_id], onDelete: NoAction, onUpdate: NoAction)
+  production_plan                                                                      production_plan           @relation(fields: [production_plan_id], references: [production_plan_id], onDelete: NoAction, onUpdate: NoAction)
+  app_user                                                                             app_user?                 @relation(fields: [published_by], references: [user_id], onDelete: NoAction, onUpdate: NoAction)
+  production_plan_version                                                              production_plan_version?  @relation("production_plan_versionToproduction_plan_version", fields: [supersedes_version_id], references: [plan_version_id], onDelete: NoAction, onUpdate: NoAction)
+  other_production_plan_version                                                        production_plan_version[] @relation("production_plan_versionToproduction_plan_version")
+  slot_demand                                                                          slot_demand[]
+  vendor_followup                                                                      vendor_followup[]
+  vendor_submission                                                                    vendor_submission[]
+
+  @@unique([production_plan_id, version_no], map: "uq_plan_version")
+  @@schema("planning")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model sap_mrp_requirement {
+  sap_requirement_id String       @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  import_batch_id    String       @db.Uuid
+  import_row_id      String?      @db.Uuid
+  material_id        String       @db.Uuid
+  shop_id            String       @db.Uuid
+  requirement_date   DateTime     @db.Date
+  requirement_qty    Decimal      @db.Decimal(18, 3)
+  created_at         DateTime     @default(now()) @db.Timestamptz(6)
+  import_batch       import_batch @relation(fields: [import_batch_id], references: [import_batch_id], onDelete: NoAction, onUpdate: NoAction)
+  import_row         import_row?  @relation(fields: [import_row_id], references: [import_row_id], onDelete: NoAction, onUpdate: NoAction)
+  material           material     @relation(fields: [material_id], references: [material_id], onDelete: NoAction, onUpdate: NoAction)
+  shop               shop         @relation(fields: [shop_id], references: [shop_id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@unique([import_batch_id, material_id, shop_id, requirement_date], map: "uq_sap_req")
+  @@index([material_id, shop_id, requirement_date], map: "ix_sapreq_mat_date")
+  @@schema("planning")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+model slot_definition {
+  slot_definition_id   String              @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  plant_id             String?             @db.Uuid
+  slot_code            String              @db.VarChar(5)
+  slot_seq             Int                 @db.SmallInt
+  start_offset_minutes Int
+  duration_minutes     Int
+  effective_from       DateTime            @db.Date
+  effective_to         DateTime?           @db.Date
+  approval_status      String              @default("WORKING_BASELINE") @db.VarChar(20)
+  slot_start_time      DateTime?           @db.Time(6)
+  slot_end_time        DateTime?           @db.Time(6)
+  day_offset           Int?                @db.SmallInt
+  plant                plant?              @relation(fields: [plant_id], references: [plant_id], onDelete: NoAction, onUpdate: NoAction)
+  slot_demand          slot_demand[]
+  rolling_plan_slot    rolling_plan_slot[]
+
+  @@unique([plant_id, slot_code, effective_from], map: "uq_slot_def")
+  @@schema("planning")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model slot_demand {
+  slot_demand_id             String                     @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  plan_version_id            String                     @db.Uuid
+  allocation_id              String                     @db.Uuid
+  demand_date                DateTime                   @db.Date
+  slot_definition_id         String                     @db.Uuid
+  demand_qty                 Decimal                    @db.Decimal(18, 3)
+  vendor_material_allocation vendor_material_allocation @relation(fields: [allocation_id], references: [allocation_id], onDelete: NoAction, onUpdate: NoAction)
+  production_plan_version    production_plan_version    @relation(fields: [plan_version_id], references: [plan_version_id], onDelete: NoAction, onUpdate: NoAction)
+  slot_definition            slot_definition            @relation(fields: [slot_definition_id], references: [slot_definition_id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@unique([plan_version_id, allocation_id, demand_date, slot_definition_id], map: "uq_slot_demand")
+  @@schema("planning")
+}
+
+model business_holiday {
+  holiday_date DateTime @id @db.Date
+  holiday_name String   @db.VarChar(100)
+
+  @@schema("reporting")
+}
+
+model dim_date {
+  date_key         Int      @id
+  full_date        DateTime @unique @db.Date
+  day_of_month     Int      @db.SmallInt
+  month_no         Int      @db.SmallInt
+  month_name       String   @db.VarChar(10)
+  month_start      DateTime @db.Date
+  year_month       String   @db.VarChar(7)
+  quarter_no       Int      @db.SmallInt
+  year_no          Int      @db.SmallInt
+  fiscal_year      String   @db.VarChar(9)
+  iso_week         Int      @db.SmallInt
+  iso_weekday      Int      @db.SmallInt
+  weekday_name     String   @db.VarChar(10)
+  is_weekend       Boolean
+  is_working_day   Boolean
+  is_kd_update_day Boolean
+
+  @@schema("reporting")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model app_user {
+  user_id                                               String                    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  login_id                                              String                    @unique @db.VarChar(50)
+  full_name                                             String                    @db.VarChar(150)
+  email                                                 String?                   @db.VarChar(200)
+  phone                                                 String?                   @db.VarChar(30)
+  password_hash                                         String?                   @db.VarChar(255)
+  vendor_id                                             String?                   @db.Uuid
+  account_status                                        String                    @default("ACTIVE") @db.VarChar(20)
+  failed_login_count                                    Int                       @default(0) @db.SmallInt
+  password_reset_required                               Boolean                   @default(false)
+  last_login_at                                         DateTime?                 @db.Timestamptz(6)
+  created_at                                            DateTime                  @default(now()) @db.Timestamptz(6)
+  updated_at                                            DateTime                  @default(now()) @db.Timestamptz(6)
+  calculation_run                                       calculation_run[]
+  report_comment                                        report_comment[]
+  report_export                                         report_export[]
+  report_snapshot_report_snapshot_checked_byToapp_user  report_snapshot[]         @relation("report_snapshot_checked_byToapp_user")
+  report_snapshot_report_snapshot_prepared_byToapp_user report_snapshot[]         @relation("report_snapshot_prepared_byToapp_user")
+  report_snapshot_report_snapshot_reviewed_byToapp_user report_snapshot[]         @relation("report_snapshot_reviewed_byToapp_user")
+  escalation_recipient                                  escalation_recipient[]
+  notification                                          notification[]
+  mrp                                                   mrp?
+  import_batch                                          import_batch[]
+  feasibility_assessment                                feasibility_assessment[]
+  production_plan_version                               production_plan_version[]
+  vendor                                                vendor?                   @relation(fields: [vendor_id], references: [vendor_id], onDelete: NoAction, onUpdate: NoAction)
+  audit_log                                             audit_log[]
+  login_history                                         login_history[]
+  role_permission                                       role_permission[]
+  system_setting                                        system_setting[]
+  system_setting_history                                system_setting_history[]
+  user_role_user_role_assigned_byToapp_user             user_role[]               @relation("user_role_assigned_byToapp_user")
+  user_role_user_role_user_idToapp_user                 user_role[]               @relation("user_role_user_idToapp_user")
+  vendor_submission                                     vendor_submission[]
+
+  @@schema("security")
+}
+
+model audit_log {
+  audit_id      BigInt    @id @default(autoincrement())
+  user_id       String?   @db.Uuid
+  user_role     String?   @db.VarChar(30)
+  portal_code   String?   @db.VarChar(20)
+  module_code   String?   @db.VarChar(50)
+  action        String    @db.VarChar(50)
+  entity_schema String?   @db.VarChar(50)
+  entity_table  String?   @db.VarChar(80)
+  entity_id     String?   @db.VarChar(80)
+  before_data   Json?
+  after_data    Json?
+  reason        String?   @db.VarChar(300)
+  request_id    String?   @db.VarChar(80)
+  ip_address    String?   @db.Inet
+  occurred_at   DateTime  @default(now()) @db.Timestamptz(6)
+  app_user      app_user? @relation(fields: [user_id], references: [user_id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@index([entity_table, entity_id, occurred_at], map: "ix_audit_entity")
+  @@index([user_id, occurred_at], map: "ix_audit_user")
+  @@schema("security")
+}
+
+model login_history {
+  login_history_id String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  user_id          String?   @db.Uuid
+  login_id_entered String    @db.VarChar(50)
+  attempted_at     DateTime  @default(now()) @db.Timestamptz(6)
+  is_success       Boolean
+  failure_reason   String?   @db.VarChar(100)
+  ip_address       String?   @db.Inet
+  app_user         app_user? @relation(fields: [user_id], references: [user_id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@schema("security")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model permission {
+  permission_id   String            @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  portal_code     String            @db.VarChar(20)
+  module_code     String            @db.VarChar(50)
+  permission_type String            @db.VarChar(20)
+  description     String?           @db.VarChar(200)
+  role_permission role_permission[]
+
+  @@unique([portal_code, module_code, permission_type], map: "uq_permission")
+  @@schema("security")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model role {
+  role_id         String            @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  role_code       String            @unique @db.VarChar(30)
+  role_name       String            @db.VarChar(100)
+  portal_code     String            @db.VarChar(20)
+  is_active       Boolean           @default(true)
+  role_permission role_permission[]
+  user_role       user_role[]
+
+  @@schema("security")
+}
+
+model role_permission {
+  role_permission_id String     @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  role_id            String     @db.Uuid
+  permission_id      String     @db.Uuid
+  is_granted         Boolean    @default(true)
+  changed_by         String?    @db.Uuid
+  changed_at         DateTime   @default(now()) @db.Timestamptz(6)
+  app_user           app_user?  @relation(fields: [changed_by], references: [user_id], onDelete: NoAction, onUpdate: NoAction)
+  permission         permission @relation(fields: [permission_id], references: [permission_id], onDelete: NoAction, onUpdate: NoAction)
+  role               role       @relation(fields: [role_id], references: [role_id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@unique([role_id, permission_id], map: "uq_role_permission")
+  @@schema("security")
+}
+
+model system_setting {
+  setting_id             String                   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  setting_key            String                   @unique @db.VarChar(100)
+  setting_value          Json
+  category               String                   @db.VarChar(50)
+  description            String?                  @db.VarChar(300)
+  updated_by             String?                  @db.Uuid
+  updated_at             DateTime                 @default(now()) @db.Timestamptz(6)
+  app_user               app_user?                @relation(fields: [updated_by], references: [user_id], onDelete: NoAction, onUpdate: NoAction)
+  system_setting_history system_setting_history[]
+
+  @@schema("security")
+}
+
+model system_setting_history {
+  setting_history_id String         @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  setting_id         String         @db.Uuid
+  old_value          Json?
+  new_value          Json
+  changed_by         String?        @db.Uuid
+  changed_at         DateTime       @default(now()) @db.Timestamptz(6)
+  reason             String?        @db.VarChar(300)
+  app_user           app_user?      @relation(fields: [changed_by], references: [user_id], onDelete: NoAction, onUpdate: NoAction)
+  system_setting     system_setting @relation(fields: [setting_id], references: [setting_id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@schema("security")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model user_role {
+  user_role_id                             String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  user_id                                  String    @db.Uuid
+  role_id                                  String    @db.Uuid
+  effective_from                           DateTime  @default(dbgenerated("CURRENT_DATE")) @db.Date
+  effective_to                             DateTime? @db.Date
+  assigned_by                              String?   @db.Uuid
+  app_user_user_role_assigned_byToapp_user app_user? @relation("user_role_assigned_byToapp_user", fields: [assigned_by], references: [user_id], onDelete: NoAction, onUpdate: NoAction)
+  role                                     role      @relation(fields: [role_id], references: [role_id], onDelete: NoAction, onUpdate: NoAction)
+  app_user_user_role_user_idToapp_user     app_user  @relation("user_role_user_idToapp_user", fields: [user_id], references: [user_id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@unique([user_id, role_id, effective_from], map: "uq_user_role")
+  @@schema("security")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model fg_coverage_detail {
+  fg_coverage_detail_id          String                     @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  submission_id                  String                     @db.Uuid
+  vendor_id                      String                     @db.Uuid
+  module_code                    String                     @default("FG_COVERAGE") @db.VarChar(20)
+  allocation_id                  String                     @db.Uuid
+  plan_line_id                   String?                    @db.Uuid
+  d_plus_2_coverage_qty          Decimal?                   @db.Decimal(18, 3)
+  d_plus_3_coverage_qty          Decimal?                   @db.Decimal(18, 3)
+  vendor_reported_coverage_days  Decimal?                   @db.Decimal(12, 3)
+  vendor_reported_coverage_hours Decimal?                   @db.Decimal(12, 3)
+  remarks                        String?                    @db.VarChar(1000)
+  vendor_material_allocation     vendor_material_allocation @relation(fields: [allocation_id, vendor_id], references: [allocation_id, vendor_id], onDelete: NoAction, onUpdate: NoAction, map: "fk_fgcov_alloc")
+  production_plan_line           production_plan_line?      @relation(fields: [plan_line_id, allocation_id], references: [plan_line_id, allocation_id], onDelete: NoAction, onUpdate: NoAction, map: "fk_fgcov_line")
+  vendor_submission              vendor_submission          @relation(fields: [submission_id, vendor_id, module_code], references: [submission_id, vendor_id, module_code], onDelete: NoAction, onUpdate: NoAction, map: "fk_fgcov_sub")
+
+  @@unique([submission_id, allocation_id], map: "uq_fgcov")
+  @@index([allocation_id], map: "ix_fgcov_alloc")
+  @@schema("vendor_ops")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model fg_stock_position {
+  fg_stock_position_id       String                     @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  submission_id              String                     @db.Uuid
+  vendor_id                  String                     @db.Uuid
+  module_code                String                     @default("FG_STOCK") @db.VarChar(20)
+  allocation_id              String                     @db.Uuid
+  plan_line_id               String?                    @db.Uuid
+  hmi_stock_qty              Decimal?                   @db.Decimal(18, 3)
+  vendor_warehouse_stock_qty Decimal?                   @db.Decimal(18, 3)
+  t1_vendor_stock_qty        Decimal?                   @db.Decimal(18, 3)
+  vendor_transit_qty         Decimal?                   @db.Decimal(18, 3)
+  t1_vendor_transit_qty      Decimal?                   @db.Decimal(18, 3)
+  wip_qty                    Decimal?                   @db.Decimal(18, 3)
+  as_of_at                   DateTime?                  @db.Timestamptz(6)
+  remarks                    String?                    @db.VarChar(1000)
+  extra_data                 Json?
+  vendor_material_allocation vendor_material_allocation @relation(fields: [allocation_id, vendor_id], references: [allocation_id, vendor_id], onDelete: NoAction, onUpdate: NoAction, map: "fk_fgstock_alloc")
+  production_plan_line       production_plan_line?      @relation(fields: [plan_line_id, allocation_id], references: [plan_line_id, allocation_id], onDelete: NoAction, onUpdate: NoAction, map: "fk_fgstock_line")
+  vendor_submission          vendor_submission          @relation(fields: [submission_id, vendor_id, module_code], references: [submission_id, vendor_id, module_code], onDelete: NoAction, onUpdate: NoAction, map: "fk_fgstock_sub")
+
+  @@unique([submission_id, allocation_id], map: "uq_fgstock")
+  @@index([allocation_id], map: "ix_fgstock_alloc")
+  @@schema("vendor_ops")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model kd_stock_position {
+  kd_stock_position_id          String                     @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  submission_id                 String                     @db.Uuid
+  vendor_id                     String                     @db.Uuid
+  module_code                   String                     @default("KD_STOCK") @db.VarChar(20)
+  allocation_id                 String                     @db.Uuid
+  available_kd_stock_qty        Decimal?                   @db.Decimal(18, 3)
+  transit_qty                   Decimal?                   @db.Decimal(18, 3)
+  required_qty                  Decimal?                   @db.Decimal(18, 3)
+  vendor_reported_coverage_days Decimal?                   @db.Decimal(12, 3)
+  remarks                       String?                    @db.VarChar(1000)
+  vendor_material_allocation    vendor_material_allocation @relation(fields: [allocation_id, vendor_id], references: [allocation_id, vendor_id], onDelete: NoAction, onUpdate: NoAction, map: "fk_kd_alloc")
+  vendor_submission             vendor_submission          @relation(fields: [submission_id, vendor_id, module_code], references: [submission_id, vendor_id, module_code], onDelete: NoAction, onUpdate: NoAction, map: "fk_kd_sub")
+
+  @@unique([submission_id, allocation_id], map: "uq_kd")
+  @@index([allocation_id], map: "ix_kd_alloc")
+  @@schema("vendor_ops")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model l2_stock_position {
+  l2_stock_position_id          String                @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  submission_id                 String                @db.Uuid
+  vendor_id                     String                @db.Uuid
+  module_code                   String                @default("L2_STOCK") @db.VarChar(20)
+  mapping_id                    String                @db.Uuid
+  plan_line_id                  String?               @db.Uuid
+  required_qty                  Decimal?              @db.Decimal(18, 3)
+  available_stock_qty           Decimal?              @db.Decimal(18, 3)
+  transit_qty                   Decimal?              @db.Decimal(18, 3)
+  expected_replenishment_date   DateTime?             @db.Date
+  expected_replenishment_qty    Decimal?              @db.Decimal(18, 3)
+  vendor_reported_coverage_days Decimal?              @db.Decimal(12, 3)
+  remarks                       String?               @db.VarChar(1000)
+  fg_l2_mapping                 fg_l2_mapping         @relation(fields: [mapping_id, vendor_id], references: [mapping_id, vendor_id], onDelete: NoAction, onUpdate: NoAction, map: "fk_l2_map")
+  vendor_submission             vendor_submission     @relation(fields: [submission_id, vendor_id, module_code], references: [submission_id, vendor_id, module_code], onDelete: NoAction, onUpdate: NoAction, map: "fk_l2_sub")
+  production_plan_line          production_plan_line? @relation(fields: [plan_line_id], references: [plan_line_id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@unique([submission_id, mapping_id], map: "uq_l2")
+  @@index([mapping_id], map: "ix_l2_map")
+  @@schema("vendor_ops")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model rolling_plan_slot {
+  rolling_plan_slot_id       String                     @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  submission_id              String                     @db.Uuid
+  vendor_id                  String                     @db.Uuid
+  module_code                String                     @default("ROLLING_PLAN") @db.VarChar(20)
+  allocation_id              String                     @db.Uuid
+  plan_line_id               String?                    @db.Uuid
+  slot_date                  DateTime                   @db.Date
+  slot_definition_id         String                     @db.Uuid
+  planned_supply_qty         Decimal?                   @db.Decimal(18, 3)
+  actual_supply_qty          Decimal?                   @db.Decimal(18, 3)
+  expected_supply_qty        Decimal?                   @db.Decimal(18, 3)
+  balance_qty                Decimal?                   @db.Decimal(18, 3)
+  supply_status              String                     @default("PENDING") @db.VarChar(20)
+  remarks                    String?                    @db.VarChar(500)
+  vendor_material_allocation vendor_material_allocation @relation(fields: [allocation_id, vendor_id], references: [allocation_id, vendor_id], onDelete: NoAction, onUpdate: NoAction, map: "fk_roll_alloc")
+  production_plan_line       production_plan_line?      @relation(fields: [plan_line_id, allocation_id], references: [plan_line_id, allocation_id], onDelete: NoAction, onUpdate: NoAction, map: "fk_roll_line")
+  vendor_submission          vendor_submission          @relation(fields: [submission_id, vendor_id, module_code], references: [submission_id, vendor_id, module_code], onDelete: NoAction, onUpdate: NoAction, map: "fk_roll_sub")
+  slot_definition            slot_definition            @relation(fields: [slot_definition_id], references: [slot_definition_id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@unique([submission_id, allocation_id, slot_date, slot_definition_id], map: "uq_roll")
+  @@index([allocation_id, slot_date], map: "ix_roll_alloc")
+  @@schema("vendor_ops")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model vendor_followup {
+  followup_id                String                      @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  followup_code              String                      @unique @db.VarChar(30)
+  vendor_id                  String                      @db.Uuid
+  allocation_id              String?                     @db.Uuid
+  mrp_id                     String                      @db.Uuid
+  plan_version_id            String?                     @db.Uuid
+  issue_category             String                      @db.VarChar(30)
+  issue_description          String                      @db.VarChar(2000)
+  followup_type              String                      @default("CALL") @db.VarChar(10)
+  mrp_action                 String?                     @db.VarChar(2000)
+  vendor_response            String?                     @db.VarChar(2000)
+  followup_date              DateTime                    @db.Date
+  expected_resolution_date   DateTime?                   @db.Date
+  status                     String                      @default("OPEN") @db.VarChar(20)
+  closure_date               DateTime?                   @db.Date
+  remarks                    String?                     @db.VarChar(1000)
+  created_at                 DateTime                    @default(now()) @db.Timestamptz(6)
+  vendor_material_allocation vendor_material_allocation? @relation(fields: [allocation_id, vendor_id], references: [allocation_id, vendor_id], onDelete: NoAction, onUpdate: NoAction, map: "fk_fu_alloc")
+  mrp                        mrp                         @relation(fields: [mrp_id], references: [mrp_id], onDelete: NoAction, onUpdate: NoAction)
+  production_plan_version    production_plan_version?    @relation(fields: [plan_version_id], references: [plan_version_id], onDelete: NoAction, onUpdate: NoAction)
+  vendor                     vendor                      @relation(fields: [vendor_id], references: [vendor_id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@index([vendor_id, status], map: "ix_fu_vendor")
+  @@schema("vendor_ops")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model vendor_submission {
+  submission_id              String                       @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  vendor_id                  String                       @db.Uuid
+  module_code                String                       @db.VarChar(20)
+  reporting_date             DateTime                     @db.Date
+  version_no                 Int                          @default(1) @db.SmallInt
+  supersedes_submission_id   String?                      @db.Uuid
+  plan_version_id            String?                      @db.Uuid
+  checklist_template_id      String?                      @db.Uuid
+  submitted_by               String?                      @db.Uuid
+  submitted_at               DateTime                     @default(now()) @db.Timestamptz(6)
+  status                     String                       @default("SUBMITTED") @db.VarChar(20)
+  validation_message         String?                      @db.VarChar(1000)
+  is_late                    Boolean                      @default(false)
+  delay_reason               String?                      @db.VarChar(500)
+  remarks                    String?                      @db.VarChar(1000)
+  idempotency_key            String?                      @unique @db.VarChar(100)
+  created_at                 DateTime                     @default(now()) @db.Timestamptz(6)
+  calculation_result         calculation_result[]
+  risk_assessment            risk_assessment[]
+  checklist_response         checklist_response[]
+  compliance_instance        compliance_instance[]
+  feasibility_input_snapshot feasibility_input_snapshot[]
+  fg_coverage_detail         fg_coverage_detail[]
+  fg_stock_position          fg_stock_position[]
+  kd_stock_position          kd_stock_position[]
+  l2_stock_position          l2_stock_position[]
+  rolling_plan_slot          rolling_plan_slot[]
+  checklist_template         checklist_template?          @relation(fields: [checklist_template_id], references: [checklist_template_id], onDelete: NoAction, onUpdate: NoAction)
+  production_plan_version    production_plan_version?     @relation(fields: [plan_version_id], references: [plan_version_id], onDelete: NoAction, onUpdate: NoAction)
+  app_user                   app_user?                    @relation(fields: [submitted_by], references: [user_id], onDelete: NoAction, onUpdate: NoAction)
+  vendor_submission          vendor_submission?           @relation("vendor_submissionTovendor_submission", fields: [supersedes_submission_id], references: [submission_id], onDelete: NoAction, onUpdate: NoAction)
+  other_vendor_submission    vendor_submission[]          @relation("vendor_submissionTovendor_submission")
+  vendor                     vendor                       @relation(fields: [vendor_id], references: [vendor_id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@unique([submission_id, vendor_id, module_code], map: "uq_submission_vendor_module")
+  @@unique([vendor_id, module_code, reporting_date, version_no], map: "uq_submission_version")
+  @@index([reporting_date, module_code], map: "ix_sub_date")
+  @@index([vendor_id, module_code, reporting_date, submitted_at], map: "ix_sub_vendor_date")
+  @@schema("vendor_ops")
+}
