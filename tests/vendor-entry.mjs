@@ -307,6 +307,7 @@ async function fillDelayIfShown(page) {
   const body = await page.locator("body").innerText();
   ok(!/My last 14 days|Timing|due by 10:00/i.test(body), "no timing text or 14-day history for vendors");
   ok(!(await page.locator("#delayReason").count()), "no remark box once today's checklist is sent");
+  ok(!(await page.locator("[data-countdown]").count()), "no countdown once today's checklist is sent");
   await ctx.close();
 }
 if (process.env.LATE_CHECKLIST_VENDOR) {
@@ -324,6 +325,32 @@ if (process.env.LATE_CHECKLIST_VENDOR) {
   await page.fill("#delayReason", "Shift started late");
   m = await submit(page, "Submit checklist");
   ok(/Checklist submitted \(version 1, recorded as late\)/.test(m), `late checklist with one remark accepted: "${m}"`);
+  await ctx.close();
+}
+
+// --- Vendor dashboard: parts with LP/KD, pending updates today, unread notifications, alerts after 10:00,
+//     plan revision notice only when the MRP has an open stock-shortage follow-up (SHORTAGE_VENDOR).
+for (const [id, lpN, kdN] of [["V001", 12, 0], ["V026", 0, 20]]) {
+  const { ctx, page } = await session(id);
+  await page.goto(`${BASE}/vendor`);
+  const main = await page.locator("main").innerText();
+  ok(/Vendor Dashboard/.test(main) && !/Assigned MRP/i.test(main), `${id}: professional title, no Assigned MRP card`);
+  ok(new RegExp(`LP ${lpN} · KD ${kdN}`).test(main) && new RegExp(`Supplied Parts \\(LP ${lpN} / KD ${kdN}\\)`).test(main), `${id}: parts count LP ${lpN} / KD ${kdN}`);
+  const types = await page.locator("table tbody tr td:last-child").allInnerTexts();
+  ok(types.length === lpN + kdN && types.every((t) => (kdN ? t === "KD" : t === "LP")), `${id}: each part marked LP or KD`);
+  ok(/Updates Due – Today/.test(main) && /Unread Notifications/.test(main), `${id}: pending updates and unread notifications shown`);
+  const work = await page.locator("[data-work]").evaluateAll((e) => e.map((x) => x.getAttribute("data-work")));
+  ok(id === "V001" ? work.includes("CHECKLIST") && !work.includes("KD_STOCK") : !work.includes("FG_STOCK"), `${id}: work list fits the parts (${work.join(", ")})`);
+  const overdue = await page.locator("[data-work] >> text=Overdue").count();
+  const after10 = Number(new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Kolkata", hour: "2-digit", hourCycle: "h23" }).format(new Date())) >= 10;
+  ok((await page.locator("[data-alerts]").count()) === (after10 && overdue > 0 ? 1 : 0), `${id}: alerts only after 10:00 when something is pending (${overdue} overdue)`);
+  if (id !== process.env.SHORTAGE_VENDOR) ok(!/Production Plan Revision/.test(main), `${id}: no plan revision notice without an MRP shortage`);
+  await ctx.close();
+}
+if (process.env.SHORTAGE_VENDOR) {
+  const { ctx, page } = await session(process.env.SHORTAGE_VENDOR);
+  await page.goto(`${BASE}/vendor`);
+  ok(/Production Plan Revision – Stock Shortage/.test(await page.locator("main").innerText()), "plan revision notice shows when the MRP flags a shortage");
   await ctx.close();
 }
 

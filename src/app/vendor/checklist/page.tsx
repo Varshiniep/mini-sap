@@ -8,14 +8,18 @@ import { fmtDate } from "@/lib/format";
 import { normText, type NormRule } from "@/lib/checklist";
 import { ChecklistAnswer } from "./answer";
 import { submitChecklist } from "./actions";
+import { Countdown } from "./countdown";
 
 export default async function Page() {
   const s = await requireRole("VENDOR");
   const date = businessToday();
-  const [template, late] = await Promise.all([
+  const [template, late, sent] = await Promise.all([
     prisma.checklist_template.findFirst({ where: { is_active: true, template_code: "DAILY_CHECKLIST" }, include: { checklist_parameter: { orderBy: { sequence_no: "asc" } } } }),
     lateness(s.vendorId!, "CHECKLIST", date),
+    prisma.vendor_submission.count({ where: { vendor_id: s.vendorId!, module_code: "CHECKLIST", reporting_date: new Date(date), status: { in: ["SUBMITTED", "VALIDATED"] } } }),
   ]);
+  // The countdown shows only before 10:00 while today's checklist has not been sent.
+  const showTimer = !sent && !late.late && late.dueAt !== null;
   if (!template) return <PageHeader title="Daily 15-Parameter Checklist" subtitle="No active checklist template is loaded." />;
   const params = template.checklist_parameter;
   const categories = [...new Set(params.map((p) => p.category ?? "Other"))];
@@ -24,6 +28,7 @@ export default async function Page() {
   return (
     <div className="space-y-4">
       <PageHeader title="Daily 15-Parameter Checklist" subtitle={`${template.template_name ?? "Vendor Daily Confirmation Points"} · ${fmtDate(date)}`} />
+      {showTimer && <Countdown dueAt={new Date(late.dueAt!).toISOString()} />}
       {/* One remark box appears only when it is past 10:00 and today's checklist has not been sent. */}
       <SubmitForm action={submitChecklist} late={late.late} reasonLabel="Remarks (required: the checklist is being sent after 10:00)" submitLabel="Submit checklist">
         {categories.map((cat) => (
