@@ -57,7 +57,7 @@ export default async function Page({ searchParams }: PageProps<"/chief/consolida
   return (
     <div className="space-y-4">
       <PageHeader title="Consolidated MRP Reports" subtitle={`All MRPs combined · ${fmtDate(date)}${plant ? ` · ${plant}` : ""}${mrp ? ` · ${mrp.mrp_code}` : ""}${sp.vendor ? ` · vendor ${sp.vendor}` : ""}`}
-        actions={<ExportButtons csvHref={"/chief/export" + qs({ kind: "vendors" }, base)} label="vendors" />} />
+        actions={<ExportButtons csvHref={"/chief/export" + qs({ kind: "vendors" }, base)} label="vendors" pdfHref={"/chief/pdf" + qs({ kind: "consolidated" }, base)} pdfLabel="Download PDF" />} />
       <FilterBar>
         <FilterField label="Date"><input type="date" name="date" defaultValue={date} max={today} className={inputCls} /></FilterField>
         <FilterField label="Plant"><PlantSelect plants={plants} value={plant} /></FilterField>

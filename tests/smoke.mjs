@@ -213,6 +213,11 @@ for (const id of ["MRP002", "MRP003"]) {
   await login(page, "CHIEF01");
   await page.goto(`${BASE}/chief`);
   ok(await page.locator("[data-chief-kpis] > *").count() === 10, "Chief dashboard shows the 10 KPIs");
+  for (const kind of ["management", "consolidated", "mrp-daily&mrp=MRP001", "plan-change&change=PCR-2026-12-001"]) {
+    const r = await ctx.request.get(`${BASE}/chief/pdf?kind=${kind}`);
+    const body = await r.body();
+    ok(r.status() === 200 && body.subarray(0, 5).toString() === "%PDF-", `Chief ${kind.split("&")[0]} report downloads as a PDF`);
+  }
   ok(await page.locator("[data-mrp-status] tbody tr").count() === 3, "Chief dashboard lists the 3 MRPs' report status");
   await page.goto(`${BASE}/chief/consolidated?date=2026-12-11`);
   const vend = await page.locator("[data-consolidated-vendors] tbody tr").count();

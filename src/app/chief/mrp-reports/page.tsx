@@ -67,7 +67,7 @@ export default async function Page({ searchParams }: PageProps<"/chief/mrp-repor
           : dept.vendors.filter((v) => v.mrpCode === m.mrpCode);
         return (
           <Card key={m.mrpId} title={<span data-mrp-report={m.mrpCode}>{m.mrpCode} · {m.mrpName}</span>}
-            actions={<ExportButtons csvHref={`/chief/export?kind=vendors&mrp=${m.mrpCode}&date=${date}`} label="vendor table" />}>
+            actions={<ExportButtons csvHref={`/chief/export?kind=vendors&mrp=${m.mrpCode}&date=${date}`} label="vendor table" pdfHref={`/chief/pdf?kind=mrp-daily&mrp=${m.mrpCode}&date=${date}`} pdfLabel="Download PDF" />}>
             <div className="space-y-3">
               {latest ? <ReportHeader r={latest} /> : (
                 <p className="text-sm"><Badge tone="red">not submitted</Badge> <span className="text-slate-600">{m.mrpName} has not sent the {fmtDate(date)} report yet. Live figures are shown below.</span></p>

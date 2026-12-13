@@ -22,7 +22,7 @@ export default async function Page({ searchParams }: PageProps<"/chief/managemen
   return (
     <div className="space-y-4">
       <PageHeader title="Day-wise Management Reports" subtitle={`${fmtDate(date)} · ${stored ? `${stored.report_code} (version ${stored.version_no})` : "live preview"}`}
-        actions={<ExportButtons csvHref={csvHref} label="management report" />} />
+        actions={<ExportButtons csvHref={csvHref} label="management report" pdfHref={`/chief/pdf${qs({ date }, { kind: "management", report: stored?.report_id })}`} pdfLabel="Download PDF" />} />
       <FilterBar>
         <FilterField label="Report date"><input type="date" name="date" defaultValue={date} max={today} className={inputCls} /></FilterField>
       </FilterBar>

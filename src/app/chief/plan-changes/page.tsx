@@ -6,6 +6,7 @@ import { PageHeader, Card, Badge, Kpi, FilterBar, FilterField, inputCls } from "
 import { fmtDate, fmtDateTime, fmtQty } from "@/lib/format";
 import { reviewFeasibility } from "../actions";
 import { ReviewForm } from "../review-form";
+import { ExportButtons } from "@/components/export-buttons";
 
 const RESULT_TONE: Record<string, string> = { FEASIBLE: "green", FEASIBLE_WITH_MONITORING: "yellow", FEASIBLE_AFTER_REPLENISHMENT: "orange", NOT_FEASIBLE: "red" };
 const th = "border border-slate-300 bg-slate-100 px-2 py-1.5 text-left text-xs font-semibold text-slate-700 whitespace-nowrap";
@@ -66,7 +67,8 @@ export default async function Page({ searchParams }: PageProps<"/chief/plan-chan
 
   return (
     <div className="space-y-4">
-      <PageHeader title="Production Plan Change Reports" subtitle="Revised plans, what changed, and the MRPs' feasibility checks for your review." />
+      <PageHeader title="Production Plan Change Reports" subtitle="Revised plans, what changed, and the MRPs' feasibility checks for your review."
+        actions={<ExportButtons pdfHref={`/chief/pdf?kind=plan-change&change=${encodeURIComponent(c.change_code)}`} pdfLabel="Download PDF" />} />
       <FilterBar>
         <FilterField label="Plan change">
           <select name="change" defaultValue={c.change_code} className={inputCls}>

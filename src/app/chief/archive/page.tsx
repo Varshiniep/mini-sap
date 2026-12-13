@@ -46,7 +46,8 @@ export default async function Page({ searchParams }: PageProps<"/chief/archive">
           <span className="flex flex-wrap items-center gap-2">
             {open.supersedes_report_id && !sp.compare && <a className="text-sm text-brand-600 hover:underline" href={"/chief/archive" + qs(sp, { compare: "1" })}>Compare with previous version</a>}
             {sp.compare && <a className="text-sm text-brand-600 hover:underline" href={"/chief/archive" + qs(sp, { compare: undefined })}>Close comparison</a>}
-            <ExportButtons csvHref={isMgmt ? `/chief/export${qs({ date: open.report_date.toISOString().slice(0, 10) }, { kind: "management", report: open.report_id })}` : `/chief/export${qs({ date: open.report_date.toISOString().slice(0, 10) }, { kind: "vendors", mrp: mrps.find((m) => m.mrp_id === open.mrp_id)?.mrp_code })}`} label={isMgmt ? "report" : "vendor table"} />
+            <ExportButtons csvHref={isMgmt ? `/chief/export${qs({ date: open.report_date.toISOString().slice(0, 10) }, { kind: "management", report: open.report_id })}` : `/chief/export${qs({ date: open.report_date.toISOString().slice(0, 10) }, { kind: "vendors", mrp: mrps.find((m) => m.mrp_id === open.mrp_id)?.mrp_code })}`} label={isMgmt ? "report" : "vendor table"}
+              pdfHref={isMgmt ? `/chief/pdf?kind=management&report=${open.report_id}` : `/chief/pdf${qs({ date: open.report_date.toISOString().slice(0, 10) }, { kind: "mrp-daily", mrp: mrps.find((m) => m.mrp_id === open.mrp_id)?.mrp_code })}`} pdfLabel="Download PDF" />
           </span>
         }>
           {prev ? (
