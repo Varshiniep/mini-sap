@@ -5,6 +5,7 @@ import { Card, Kpi, Badge, DataTable, FilterBar, FilterField, RangeSelect, Vendo
 import { StackedBarChart, HBarChart } from "@/components/bar-chart";
 import { PieChart } from "@/components/pie-chart";
 import { ExportButtons } from "@/components/export-buttons";
+import { UpdateStatusPies } from "@/components/screens/fg-coverage-report";
 import { mrpAnalytics, BUCKETS } from "@/lib/mrp-analytics";
 import { dayColour } from "@/lib/vendor-coverage-trend";
 import { KD_MIN_DAYS, KD_NORM_TOP } from "@/lib/mrp-fg-coverage";
@@ -53,15 +54,8 @@ export async function MrpAnalyticsView({ sp }: { sp: Record<string, string | und
       </div>
 
       <Card title={`Stock coverage report · ${fmtDate(to)}`}>
-        <div data-coverage-kpis className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
-          <Kpi label="Vendor count" value={st.vendors} hint={st.kdOnly ? `+${st.kdOnly} with KD parts only` : undefined} />
-          <Kpi label="Vendor updated" value={st.updated} />
-          <Kpi label="Vendor not updated" value={st.vendors - st.updated} />
-          <Kpi label="No. of parts" value={st.parts} />
-          <Kpi label="Parts updated" value={st.partsUpdated} />
-          <Kpi label="Parts not updated" value={st.parts - st.partsUpdated} />
-        </div>
-        <div className="mt-4 grid gap-4 xl:grid-cols-[1.4fr_1fr_1fr]">
+        <UpdateStatusPies data-coverage-kpis vendors={st.vendors} updated={st.updated} kdOnly={st.kdOnly} parts={st.parts} partsUpdated={st.partsUpdated} />
+        <div className="mt-4 grid gap-4 xl:grid-cols-[1.4fr_1fr]">
           <div className="max-h-96 overflow-y-auto">
             <div className="mb-2 text-xs font-medium uppercase tracking-wide text-slate-500">Vendor status</div>
             <table data-vendor-status className="min-w-full text-sm">
@@ -76,10 +70,6 @@ export async function MrpAnalyticsView({ sp }: { sp: Record<string, string | und
                 ))}
               </tbody>
             </table>
-          </div>
-          <div>
-            <div className="mb-2 text-xs font-medium uppercase tracking-wide text-slate-500">Vendor updated status</div>
-            <PieChart title="Vendor updated status" slices={[{ label: "Updated", value: st.updated, color: G }, { label: "Not updated", value: st.vendors - st.updated, color: R }]} />
           </div>
           <div>
             <div className="mb-2 text-xs font-medium uppercase tracking-wide text-slate-500">Coverage (vendors, by lowest part)</div>
@@ -109,14 +99,23 @@ export async function MrpAnalyticsView({ sp }: { sp: Record<string, string | und
       </Card>
 
       <h2 className="pt-2 text-base font-semibold text-slate-800">Trends over the last {days} days</h2>
-      <div data-mrp-kpis className="grid grid-cols-2 gap-3 md:grid-cols-4 xl:grid-cols-7">
+      <div data-mrp-kpis className="grid grid-cols-2 gap-3 md:grid-cols-4">
         <Kpi label="Vendors" value={k.vendors} />
         <Kpi label="Updates on time" value={pct(k.updatesOnTimePct)} hint="all daily updates, share of vendor-days" />
         <Kpi label="Checklist on time" value={pct(k.checklistOnTimePct)} hint="share of vendor-days" />
         <Kpi label="Parameters outside norm today" value={k.redAnswersToday} />
-        <Kpi label="FG parts ≤ D+2" value={`${k.fgLow} / ${k.fgParts}`} hint="latest day" />
-        <Kpi label="L2 short lines" value={`${k.l2Short} / ${k.l2Lines}`} hint="latest day" />
-        <Kpi label={`KD below ${KD_MIN_DAYS} days`} value={`${k.kdBelow} / ${k.kdParts}`} hint="latest KD report" />
+      </div>
+      <div data-mrp-pies className="grid gap-4 md:grid-cols-3">
+        {[
+          { t: "FG parts (latest day)", unit: "FG parts", s: [{ label: "At or below D+2", value: k.fgLow, color: R }, { label: "Above D+2", value: k.fgParts - k.fgLow, color: G }] },
+          { t: "L2 sub-part lines (latest day)", unit: "L2 lines", s: [{ label: "Short of requirement", value: k.l2Short, color: R }, { label: "Enough stock", value: k.l2Lines - k.l2Short, color: G }] },
+          { t: "KD parts (latest KD report)", unit: "KD parts", s: [{ label: `Below ${KD_MIN_DAYS} days`, value: k.kdBelow, color: R }, { label: `${KD_MIN_DAYS} days or more`, value: k.kdParts - k.kdBelow, color: G }] },
+        ].map((x) => (
+          <div key={x.t} className="rounded-lg border border-slate-200 bg-white p-4">
+            <div className="mb-2 text-xs font-medium uppercase tracking-wide text-slate-500">{x.t}</div>
+            <PieChart title={x.t} unit={x.unit} slices={x.s} />
+          </div>
+        ))}
       </div>
 
       <Card title="1. Vendor updates">

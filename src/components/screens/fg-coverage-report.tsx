@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Card, Kpi, Badge } from "@/components/ui";
+import { Card, Badge } from "@/components/ui";
 import { StackedBarChart } from "@/components/bar-chart";
 import { PieChart } from "@/components/pie-chart";
 import { BUCKETS, type consolidatedCoverage } from "@/lib/mrp-analytics";
@@ -10,6 +10,29 @@ const td = "py-1 px-2 tabular-nums";
 /** Index where the bucket list moves from hours to days. */
 const DAY_FROM = 2;
 
+/** Vendor and part update counts as two pies (used on the consolidated report and on one MRP's analytics). */
+export function UpdateStatusPies({ vendors, updated, kdOnly, parts, partsUpdated, ...rest }: { vendors: number; updated: number; kdOnly: number; parts: number; partsUpdated: number } & Record<`data-${string}`, boolean>) {
+  return (
+    <div {...rest} className="grid gap-4 md:grid-cols-2">
+      <div className="rounded-lg border border-slate-200 bg-white p-4">
+        <div className="mb-2 text-xs font-medium uppercase tracking-wide text-slate-500">Vendors ({vendors + kdOnly})</div>
+        <PieChart title="Vendor update status" slices={[
+          { label: "Vendors updated", value: updated, color: "#10b981" },
+          { label: "Vendors not updated", value: vendors - updated, color: "#ef4444" },
+          ...(kdOnly ? [{ label: "KD parts only (no FG update)", value: kdOnly, color: "#94a3b8" }] : []),
+        ]} />
+      </div>
+      <div className="rounded-lg border border-slate-200 bg-white p-4">
+        <div className="mb-2 text-xs font-medium uppercase tracking-wide text-slate-500">Parts ({parts.toLocaleString("en-IN")})</div>
+        <PieChart title="Part update status" unit="parts" slices={[
+          { label: "Parts updated", value: partsUpdated, color: "#10b981" },
+          { label: "Parts not updated", value: parts - partsUpdated, color: "#ef4444" },
+        ]} />
+      </div>
+    </div>
+  );
+}
+
 /** The FG coverage sections of the consolidated report: update counts, MRP-wise status, coverage buckets and the not-updated list. */
 export function FgCoverageSections({ c, date }: { c: Awaited<ReturnType<typeof consolidatedCoverage>>; date: string }) {
   const t = c.totals;
@@ -17,16 +40,9 @@ export function FgCoverageSections({ c, date }: { c: Awaited<ReturnType<typeof c
   const underDay = t.lowest.slice(0, DAY_FROM).reduce((a, n) => a + n, 0), days = t.lowest.slice(DAY_FROM).reduce((a, n) => a + n, 0);
   return (
     <div data-fg-coverage className="space-y-4">
-      <div data-fgc-kpis className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
-        <Kpi label="Vendor count" value={t.vendors} hint={t.kdOnly ? `+${t.kdOnly} with KD parts only` : undefined} />
-        <Kpi label="Vendor updated" value={t.updated} />
-        <Kpi label="Vendor not updated" value={t.vendors - t.updated} />
-        <Kpi label="No. of parts" value={t.parts.toLocaleString("en-IN")} />
-        <Kpi label="Parts updated" value={t.partsUpdated.toLocaleString("en-IN")} />
-        <Kpi label="Parts not updated" value={(t.parts - t.partsUpdated).toLocaleString("en-IN")} />
-      </div>
+      <UpdateStatusPies data-fgc-kpis vendors={t.vendors} updated={t.updated} kdOnly={t.kdOnly} parts={t.parts} partsUpdated={t.partsUpdated} />
 
-      <div className="grid gap-4 xl:grid-cols-[1.2fr_1fr_0.7fr]">
+      <div className="grid gap-4 xl:grid-cols-[1.4fr_0.8fr]">
         <Card title="Vendor updated status (MRP-wise)">
           <table data-fgc-mrp className="min-w-full text-sm">
             <thead><tr className="border-b border-slate-200 text-left"><th className={th}>MRP</th><th className={`${th} text-right`}>Vendor count</th><th className={`${th} text-right`}>Updated</th><th className={`${th} text-right`}>Not updated</th></tr></thead>
@@ -41,9 +57,6 @@ export function FgCoverageSections({ c, date }: { c: Awaited<ReturnType<typeof c
               <tr className="border-t-2 border-slate-300 font-semibold"><td className={td}>Total</td><td className={`${td} text-right`}>{t.vendors}</td><td className={`${td} text-right`}>{t.updated}</td><td className={`${td} text-right`}>{t.vendors - t.updated}</td></tr>
             </tbody>
           </table>
-        </Card>
-        <Card title="Vendor status">
-          <PieChart title="Vendor status" slices={[{ label: "Updated", value: t.updated, color: "#10b981" }, { label: "Not updated", value: t.vendors - t.updated, color: "#ef4444" }]} />
         </Card>
         <Card title="Coverage (vendors)">
           <div className="space-y-2 text-sm">
