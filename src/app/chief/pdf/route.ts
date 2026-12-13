@@ -7,6 +7,8 @@ import { managementReport, type ManagementReport } from "@/lib/chief-management"
 import { fmtDate, fmtDateTime, fmtQty, pickDate } from "@/lib/format";
 import { PdfDoc, pdfResponse, PDF_COLOURS as C, type Cell, type RGB } from "@/lib/pdf";
 import { dailyReportPdf } from "@/lib/report-pdfs";
+import { vendorAnalysis, dayColour } from "@/lib/vendor-coverage-trend";
+import { pickDays } from "@/components/ui";
 
 const COLOUR_FILL: Record<string, RGB> = { RED: C.LIGHT_RED, ORANGE: [1, 0.93, 0.85], GREEN: C.LIGHT_GREEN };
 const RESULT_FILL: Record<string, RGB> = { NOT_FEASIBLE: C.LIGHT_RED, FEASIBLE_AFTER_REPLENISHMENT: [1, 0.93, 0.85], FEASIBLE_WITH_MONITORING: C.LIGHT_AMBER, FEASIBLE: C.LIGHT_GREEN };
@@ -14,7 +16,7 @@ const lower = (s: string | null | undefined) => (s ?? "").replaceAll("_", " ").t
 const time = (d: Date | null) => (d ? fmtDateTime(d).split(", ")[1] ?? "" : "");
 
 /**
- * PDF downloads for the Chief MRP: kind = management (report=<id> or live for date) | consolidated | mrp-daily (mrp=<code>) | plan-change (change=<code>).
+ * PDF downloads for the Chief MRP: kind = management (report=<id> or live for date) | consolidated | mrp-daily (mrp=<code>) | plan-change (change=<code>) | vendor-analysis (days, mrp, vendor).
  */
 export async function GET(req: Request) {
   const s = await requireRole("CHIEF_MRP");
@@ -41,6 +43,11 @@ export async function GET(req: Request) {
   if (kind === "plan-change") {
     const buf = await planChangePdf(q("change"), footer);
     return buf ? pdfResponse(buf.pdf, `plan-change-${buf.code}.pdf`) : new Response("No plan change", { status: 404 });
+  }
+
+  if (kind === "vendor-analysis") {
+    const days = pickDays(q("days"), 30);
+    return pdfResponse(await vendorAnalysisPdf(days, q("mrp"), q("vendor"), footer), `vendor-performance-${q("mrp") ?? "all"}-${days}d-${businessToday()}.pdf`);
   }
 
   // Consolidated MRP report.
@@ -190,4 +197,39 @@ async function planChangePdf(code: string | undefined, footer: string) {
     { size: 7 },
   );
   return { pdf: doc.toBuffer(), code: c.change_code };
+}
+
+const STRIP_FILL: Record<string, RGB | undefined> = { green: C.LIGHT_GREEN, amber: C.LIGHT_AMBER, red: C.LIGHT_RED, none: undefined };
+
+async function vendorAnalysisPdf(days: number, mrpCode: string | undefined, vendor: string | undefined, footer: string) {
+  const a = await vendorAnalysis({ days, mrp: mrpCode, vendor, to: businessToday() });
+  const t = a.totals;
+  const pct = (n: number, d: number) => (d ? `${Math.round((100 * n) / d)}%` : "-");
+  const doc = new PdfDoc({ title: "Vendor Performance Analysis", subtitle: `${fmtDate(a.from)} to ${fmtDate(a.to)} · ${a.mrp ? `${a.mrp.mrp_code} ${a.mrp.mrp_name}` : "all MRPs"}${a.vendorCode ? ` · vendor ${a.vendorCode}` : ""} · ${t.vendors} vendors in vendor-code order (no score, no rank)`, footer, landscape: true });
+  doc.kv([["Vendors", t.vendors], ["Checklist on time", `${pct(t.onTime, t.vendorDays)} (${t.onTime}/${t.vendorDays})`], ["Late / not submitted", `${t.late} / ${t.missed}`], ["10:01 / 10:31", `${t.stage1} / ${t.stage2}`],
+    ["Latest FG coverage", t.latestAvg === null ? "-" : `D+${t.latestAvg}`], ["Parts at or below D+2", `${t.latestLow} of ${t.latestParts}`], ["Improving", t.improving], ["Worsening", t.worsening]], 4,
+  [undefined, undefined, undefined, undefined, undefined, t.latestLow ? C.LIGHT_RED : undefined, undefined, t.worsening ? C.LIGHT_AMBER : undefined]);
+  const last = a.dates.slice(-14);
+  doc.heading(`FG coverage trend (cells: average D+ that day; share of parts at or below D+2: green under 10%, amber 10-30%, red 30% or more)`);
+  doc.table(
+    [{ label: "Vendor", width: 2.2 }, { label: "MRP", width: 0.6 }, { label: "Days rep.", width: 0.55, align: "right" }, { label: "Avg", width: 0.5, align: "right" }, { label: "Latest", width: 0.5, align: "right" }, { label: "<=D+2", width: 0.55, align: "right" }, { label: "Trend", width: 0.85 },
+      ...last.map((d) => ({ label: d.slice(8, 10) + "/" + d.slice(5, 7), width: 0.42, align: "center" as const }))],
+    a.rows.map((r): Cell[] => {
+      const tr = a.trend.get(r.vendor_id);
+      const byDate = new Map(tr?.days.map((d) => [d.date, d]));
+      return [`${r.vendor_code} ${r.vendor_name}`, r.mrp_code, tr?.reported ?? 0, tr?.avgDays == null ? "-" : tr.avgDays, tr?.latest ? tr.latest.avgDays : "-",
+        { text: tr?.latest ? `${tr.latest.low}/${tr.latest.parts}` : "-", color: tr?.latest?.low ? C.RED : undefined, bold: !!tr?.latest?.low },
+        { text: `${tr?.direction ?? "No data"}${tr?.change != null ? ` ${tr.change > 0 ? "+" : ""}${tr.change}` : ""}`, color: tr?.direction === "Worsening" ? C.RED : undefined },
+        ...last.map((d): Cell => { const x = byDate.get(d); return { text: x ? x.avgDays : "-", fill: STRIP_FILL[dayColour(x)] }; })];
+    }),
+    { size: 6.5 },
+  );
+  doc.heading("Checklist and alert figures");
+  doc.table(
+    [{ label: "Vendor", width: 2.2 }, { label: "MRP", width: 0.6 }, ...["Days", "On time", "In grace", "After 10:31", "Not subm.", "10:01", "10:31"].map((l) => ({ label: l, width: 0.6, align: "right" as const })), { label: "Avg time", width: 0.6 }, ...["Red points", "Red heat days", "Late updates"].map((l) => ({ label: l, width: 0.65, align: "right" as const }))],
+    a.rows.map((r): Cell[] => [`${r.vendor_code} ${r.vendor_name}`, r.mrp_code, r.days, `${r.on_time} (${pct(r.on_time, r.days)})`, r.in_grace || "", r.after_grace || "",
+      { text: r.missed || "", fill: r.missed ? C.LIGHT_RED : undefined }, r.stage1 || "", { text: r.stage2 || "", color: r.stage2 ? C.RED : undefined, bold: !!r.stage2 }, r.avg_submit ?? "-", r.red_points || "", r.red_heat_days || "", r.late_modules || ""]),
+    { size: 7 },
+  );
+  return doc.toBuffer();
 }

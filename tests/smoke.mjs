@@ -213,7 +213,7 @@ for (const id of ["MRP002", "MRP003"]) {
   await login(page, "CHIEF01");
   await page.goto(`${BASE}/chief`);
   ok(await page.locator("[data-chief-kpis] > *").count() === 10, "Chief dashboard shows the 10 KPIs");
-  for (const kind of ["management", "consolidated", "mrp-daily&mrp=MRP001", "plan-change&change=PCR-2026-12-001"]) {
+  for (const kind of ["management", "consolidated", "mrp-daily&mrp=MRP001", "plan-change&change=PCR-2026-12-001", "vendor-analysis&days=30"]) {
     const r = await ctx.request.get(`${BASE}/chief/pdf?kind=${kind}`);
     const body = await r.body();
     ok(r.status() === 200 && body.subarray(0, 5).toString() === "%PDF-", `Chief ${kind.split("&")[0]} report downloads as a PDF`);
@@ -250,6 +250,7 @@ for (const id of ["MRP002", "MRP003"]) {
   ok(mg.ok() && (await mg.text()).includes("L Conclusion"), "management report downloads as Excel (CSV)");
   await page.goto(`${BASE}/chief/vendor-analysis`);
   ok(await page.getByText(/worst first/i).count() === 0 && await page.locator("[data-vendor-observations] li").count() > 0, "vendor analysis is descriptive, with no ranking");
+  ok(await page.locator("[data-coverage-trend] tbody tr").count() > 0 && await page.locator("[data-vendor-kpis]").count() === 1, "vendor analysis shows KPIs and the FG coverage trend");
   await ctx.close();
 }
 
