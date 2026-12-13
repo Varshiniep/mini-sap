@@ -2,7 +2,8 @@ import { requireRole } from "@/lib/dal";
 import { businessToday, scopedVendors } from "@/lib/scope";
 import { PageHeader, Card, FilterBar, FilterField, VendorSelect, inputCls, HEAT_BG } from "@/components/ui";
 import { CoverageCriteria } from "@/components/screens/coverage-status-report";
-import { vendorCoverageDetail, lpColour, LP_MIN_DAYS } from "@/lib/mrp-fg-coverage";
+import { vendorCoverageDetail, lpColour, LP_MIN_DAYS, lastWorkingDay, plantCodes } from "@/lib/mrp-fg-coverage";
+import { PlantSelect } from "@/components/plant-select";
 import { fmtDate, fmtDateTime, fmtQty, pickDate } from "@/lib/format";
 
 const th = "border border-slate-300 bg-slate-100 px-2 py-1.5 text-left text-xs font-semibold text-slate-700 whitespace-nowrap";
@@ -13,9 +14,11 @@ export default async function Page({ searchParams }: PageProps<"/mrp/fg-monitori
   const s = await requireRole("MRP");
   const sp = (await searchParams) as Record<string, string | undefined>;
   const today = businessToday();
-  const date = pickDate(sp.date, today);
+  const date = pickDate(sp.date, await lastWorkingDay(today));
   const { vendors, ids, code } = await scopedVendors(s, sp.vendor);
-  const rows = await vendorCoverageDetail(ids, date);
+  const [all, plants] = await Promise.all([vendorCoverageDetail(ids, date), plantCodes()]);
+  const plant = sp.plant && plants.includes(sp.plant) ? sp.plant : undefined;
+  const rows = plant ? all.filter((r) => r.plantCode === plant) : all;
   const colourOf = (d: number | null) => (d === null ? null : lpColour(Math.floor(d)));
   const counts = { RED: 0, ORANGE: 0, GREEN: 0 } as Record<string, number>;
   for (const r of rows) { const c = colourOf(r.days); if (c) counts[c]++; }
@@ -25,6 +28,7 @@ export default async function Page({ searchParams }: PageProps<"/mrp/fg-monitori
       <PageHeader title="FG Stock Coverage Monitoring" subtitle={`FG Stock Coverage Report as entered by your vendors · ${fmtDate(date)} · ${reported} of ${rows.length} parts reported`} />
       <FilterBar>
         <FilterField label="Date"><input type="date" name="date" defaultValue={date} max={today} className={inputCls} /></FilterField>
+        <FilterField label="Plant"><PlantSelect plants={plants} value={plant} /></FilterField>
         <FilterField label="Vendor"><VendorSelect vendors={vendors} value={code} /></FilterField>
       </FilterBar>
       <CoverageCriteria note="Each part is coloured from the coverage days the vendor entered for the selected date, checked against the norm." />

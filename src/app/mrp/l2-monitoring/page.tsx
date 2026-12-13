@@ -2,6 +2,8 @@ import { requireRole } from "@/lib/dal";
 import { businessToday, scopedVendors } from "@/lib/scope";
 import { PageHeader, Card, FilterBar, FilterField, VendorSelect, Note, inputCls } from "@/components/ui";
 import { l2MonitorRows } from "@/lib/mrp-monitoring";
+import { plantCodes } from "@/lib/mrp-fg-coverage";
+import { PlantSelect } from "@/components/plant-select";
 import { fmtDate, fmtDateTime, fmtQty, pickDate } from "@/lib/format";
 
 const th = "border border-slate-300 bg-slate-100 px-2 py-1.5 text-left text-xs font-semibold text-slate-700 whitespace-nowrap";
@@ -13,7 +15,9 @@ export default async function Page({ searchParams }: PageProps<"/mrp/l2-monitori
   const today = businessToday();
   const date = pickDate(sp.date, today);
   const { vendors, ids, code } = await scopedVendors(s, sp.vendor);
-  const rows = await l2MonitorRows(ids, date);
+  const [all, plants] = await Promise.all([l2MonitorRows(ids, date), plantCodes()]);
+  const plant = sp.plant && plants.includes(sp.plant) ? sp.plant : undefined;
+  const rows = plant ? all.filter((r) => r.plantCode === plant) : all;
   const entered = rows.filter((r) => r.entryDate && r.entryDate.toISOString().slice(0, 10) === date).length;
   const critical = rows.filter((r) => r.critical).length;
   return (
@@ -21,6 +25,7 @@ export default async function Page({ searchParams }: PageProps<"/mrp/l2-monitori
       <PageHeader title="L2 Sub-Part Monitoring" subtitle={`L2 sub-part stock as entered by your vendors · ${fmtDate(date)} · ${entered} of ${rows.length} lines updated · ${critical} critical`} />
       <FilterBar>
         <FilterField label="Date"><input type="date" name="date" defaultValue={date} max={today} className={inputCls} /></FilterField>
+        <FilterField label="Plant"><PlantSelect plants={plants} value={plant} /></FilterField>
         <FilterField label="Vendor"><VendorSelect vendors={vendors} value={code} /></FilterField>
       </FilterBar>
       <Note>View only. Each line shows the vendor&apos;s latest entry on or before the selected date. A row is shown in red only when it is critical: the available stock is less than the required quantity.</Note>

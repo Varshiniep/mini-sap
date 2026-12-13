@@ -62,7 +62,7 @@ export async function l2MonitorRows(vendorIds: string[], date: string): Promise<
 }
 
 export type KdMonitorRow = {
-  id: string; vendorCode: string; vendorName: string; modelCode: string;
+  id: string; vendorCode: string; vendorName: string; modelCode: string; plantCode: string;
   endName: string; endNumber: string; subName: string; subNumber: string | null; subSource: string;
   origin: string; transitDays: number; route: string | null;
   stock: number | null; days: number | null; inTransit: number | null; eta: Date[]; remarks: string | null;
@@ -73,11 +73,11 @@ export type KdMonitorRow = {
 export async function kdMonitorRows(vendorIds: string[], date: string): Promise<KdMonitorRow[]> {
   if (!vendorIds.length) return [];
   const rows = await prisma.$queryRaw<{
-    id: string; vendor_code: string; vendor_name: string; model_code: string; end_name: string; end_number: string;
+    id: string; vendor_code: string; vendor_name: string; model_code: string; plant_code: string; end_name: string; end_number: string;
     sub_name: string; sub_number: string | null; sub_source: string; origin: string; transit_days: number; route: string | null;
     stock: unknown; days: number | null; transit: unknown; eta: Date[] | null; remarks: string | null; week: Date | null; at: Date | null;
   }[]>`
-    SELECT k.kd_subpart_id AS id, v.vendor_code, v.vendor_name, k.model_code, m.material_name AS end_name, m.material_number AS end_number,
+    SELECT k.kd_subpart_id AS id, v.vendor_code, v.vendor_name, k.model_code, pt.plant_code, m.material_name AS end_name, m.material_number AS end_number,
            k.sub_part_name AS sub_name, k.sub_part_number AS sub_number, k.sub_part_source AS sub_source, k.origin_country AS origin,
            k.transit_days, k.route, t.stock_qty AS stock, t.coverage_days AS days, t.in_transit_qty AS transit, t.eta_dates AS eta,
            t.remarks, t.week, t.at
@@ -85,6 +85,7 @@ export async function kdMonitorRows(vendorIds: string[], date: string): Promise<
     JOIN core.vendor v ON v.vendor_id = k.vendor_id
     JOIN core.vendor_material_allocation a ON a.allocation_id = k.end_allocation_id
     JOIN core.material m ON m.material_id = a.material_id AND m.material_type = 'KD'
+    JOIN core.shop sh ON sh.shop_id = a.shop_id JOIN core.plant pt ON pt.plant_id = sh.plant_id
     LEFT JOIN LATERAL (
       SELECT x.*, s.reporting_date AS week, s.submitted_at AS at FROM vendor_ops.kd_subpart_stock x
       JOIN vendor_ops.vendor_submission s ON s.submission_id = x.submission_id
@@ -93,7 +94,7 @@ export async function kdMonitorRows(vendorIds: string[], date: string): Promise<
     WHERE k.vendor_id = ANY(${vendorIds}::uuid[]) AND k.status = 'ACTIVE' AND a.status = 'ACTIVE'
     ORDER BY v.vendor_code, m.material_number, k.created_at, k.sub_part_name`;
   return rows.map((r) => ({
-    id: r.id, vendorCode: r.vendor_code, vendorName: r.vendor_name, modelCode: r.model_code,
+    id: r.id, vendorCode: r.vendor_code, vendorName: r.vendor_name, modelCode: r.model_code, plantCode: r.plant_code,
     endName: r.end_name, endNumber: r.end_number, subName: r.sub_name, subNumber: r.sub_number, subSource: r.sub_source,
     origin: r.origin, transitDays: r.transit_days, route: r.route,
     stock: n(r.stock), days: r.days, inTransit: n(r.transit), eta: r.eta ?? [], remarks: r.remarks, week: r.week, updatedAt: r.at,

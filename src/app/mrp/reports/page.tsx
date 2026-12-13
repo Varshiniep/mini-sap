@@ -4,7 +4,7 @@ import { businessToday, scopedVendors } from "@/lib/scope";
 import { PageHeader, Card, FilterBar, FilterField, inputCls } from "@/components/ui";
 import { CommentList, ReportHeader, reportComments } from "@/components/screens/reports";
 import { CoverageStatusReport } from "@/components/screens/coverage-status-report";
-import { vendorCoverageStatus } from "@/lib/mrp-fg-coverage";
+import { vendorCoverageStatus, lastWorkingDay } from "@/lib/mrp-fg-coverage";
 import { fmtDate, pickDate } from "@/lib/format";
 import { SubmitReportForm } from "./submit-form";
 
@@ -12,7 +12,7 @@ export default async function Page({ searchParams }: PageProps<"/mrp/reports">) 
   const s = await requireRole("MRP");
   const sp = (await searchParams) as Record<string, string | undefined>;
   const today = businessToday();
-  const date = pickDate(sp.date, today);
+  const date = pickDate(sp.date, await lastWorkingDay(today));
   const { ids } = await scopedVendors(s);
   const [mrp, rows, reports] = await Promise.all([
     s.mrpId ? prisma.mrp.findUnique({ where: { mrp_id: s.mrpId } }) : null,

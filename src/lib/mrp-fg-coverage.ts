@@ -186,3 +186,18 @@ export async function vendorCoverageDetail(vendorIds: string | string[], date: s
     };
   });
 }
+
+/** The date itself if the production plan has a requirement that day, else the last plan day before it (skips Sundays and holidays). */
+export async function lastWorkingDay(date: string): Promise<string> {
+  const [r] = await prisma.$queryRaw<{ d: Date | null }[]>`
+    SELECT max(l.requirement_date) AS d FROM planning.production_plan_line l
+    JOIN planning.production_plan_version v ON v.plan_version_id = l.plan_version_id AND v.status = 'ACTIVE'
+    WHERE l.requirement_date BETWEEN ${date}::date - 14 AND ${date}::date`;
+  return r?.d ? r.d.toISOString().slice(0, 10) : date;
+}
+
+/** Plants, for the Plant filter on the MRP monitoring pages. */
+export async function plantCodes(): Promise<string[]> {
+  const rows = await prisma.plant.findMany({ select: { plant_code: true }, orderBy: { plant_code: "asc" } });
+  return rows.map((r) => r.plant_code);
+}

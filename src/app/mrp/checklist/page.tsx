@@ -4,6 +4,9 @@ import { businessToday, scopedVendors } from "@/lib/scope";
 import { PageHeader, Card, Kpi, FilterBar, FilterField, VendorSelect, Badge, inputCls } from "@/components/ui";
 import { ChecklistHistory14, checklistHistory14, checklistResponses, ResponseTable } from "@/components/screens/checklist";
 import { fmtDate, pickDate, isoDate } from "@/lib/format";
+import { prisma } from "@/lib/db";
+import { lastWorkingDay } from "@/lib/mrp-fg-coverage";
+import { ChecklistTimer } from "./timer";
 
 type Bucket = "ON_TIME" | "GRACE" | "AFTER" | "NOT";
 const bucket = (st: string | null | undefined): Bucket =>
@@ -33,6 +36,36 @@ export default async function Page({ searchParams }: PageProps<"/mrp/checklist">
   const count = (b: Bucket) => status.filter((x) => x.bucket === b).length;
   const detail = code && ids[0] ? await checklistResponses(ids[0], date) : null;
 
+  // Today's 10:00 / 10:01 / 10:31 times from the compliance policy, and the alert e-mail status per vendor.
+  const [policy, alerts, workDay] = await Promise.all([
+    prisma.$queryRaw<{ due_at: Date; s1_at: Date; s2_at: Date }[]>`
+      SELECT compliance.fn_business_ts(${date}::date, p.due_time, p.business_timezone) AS due_at,
+             compliance.fn_business_ts(${date}::date, p.stage1_time, p.business_timezone) AS s1_at,
+             compliance.fn_business_ts(${date}::date, p.stage2_time, p.business_timezone) AS s2_at
+      FROM compliance.fn_policy_for(${date}::date) p`,
+    prisma.$queryRaw<{ vendor_id: string; stage: number; delivery_status: string; sent_at: Date | null; error_message: string | null }[]>`
+      SELECT DISTINCT ON (d.vendor_id) d.vendor_id, e.stage, r.delivery_status, r.sent_at, r.error_message
+      FROM compliance.escalation_event e
+      JOIN compliance.vendor_daily_compliance d ON d.vendor_daily_compliance_id = e.vendor_daily_compliance_id
+      JOIN compliance.escalation_recipient r ON r.escalation_event_id = e.escalation_event_id AND r.channel = 'EMAIL'
+      WHERE d.reporting_date = ${date}::date AND d.vendor_id = ANY(${ids}::uuid[])
+      ORDER BY d.vendor_id, e.stage DESC`,
+    date === today ? lastWorkingDay(today) : Promise.resolve(null),
+  ]);
+  const alertBy = new Map(alerts.map((a) => [a.vendor_id, a]));
+  const ist = (t: Date) => t.toLocaleTimeString("en-GB", { timeZone: "Asia/Kolkata", hour: "2-digit", minute: "2-digit", hour12: false });
+  const alertText = (vendorId: string) => {
+    const a = alertBy.get(vendorId);
+    if (!a) return "—";
+    const what = a.stage === 1 ? "10:01 alert" : "10:31 escalation";
+    if (a.delivery_status === "SENT") return `${what} e-mailed ${a.sent_at ? ist(a.sent_at) : ""}`.trim();
+    if (a.delivery_status === "PENDING") return `${what} e-mail queued`;
+    return a.error_message?.startsWith("Not sent:") ? `${what}: submitted before e-mail` : `${what} e-mail failed`;
+  };
+  const p0 = policy[0];
+  const showTimer = date === today && workDay === today && p0;
+  const alerted = status.filter((v) => v.bucket === "NOT" && alertBy.has(v.vendor_id));
+
   return (
     <div className="space-y-4">
       <PageHeader title="Daily Checklist Monitoring" subtitle={`15-point daily checklist · your assigned vendors · ${fmtDate(date)}`} actions={<Link href="/mrp/alerts" className="text-sm text-brand-600 hover:underline">My checklist alerts</Link>} />
@@ -40,6 +73,13 @@ export default async function Page({ searchParams }: PageProps<"/mrp/checklist">
         <FilterField label="Date"><input type="date" name="date" defaultValue={date} max={today} className={inputCls} /></FilterField>
         <FilterField label="Vendor"><VendorSelect vendors={vendors} value={code} /></FilterField>
       </FilterBar>
+      {showTimer && <ChecklistTimer dueAt={p0.due_at.toISOString()} stage1At={p0.s1_at.toISOString()} stage2At={p0.s2_at.toISOString()} pending={count("NOT")} />}
+      {alerted.length > 0 && (
+        <div data-checklist-alert role="alert" className="rounded-lg border border-red-300 bg-red-50 px-4 py-3 text-sm text-red-800">
+          <span className="font-semibold">Checklist alert:</span> {alerted.length} vendor{alerted.length === 1 ? " has" : "s have"} not submitted the {fmtDate(date)} checklist and {alerted.length === 1 ? "was" : "were"} sent the alert e-mail:{" "}
+          {alerted.map((v) => v.vendor_code).join(", ")}. <Link href="/mrp/alerts" className="font-medium underline">Open Alerts &amp; Escalations</Link>
+        </div>
+      )}
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <Kpi label={LABEL.ON_TIME} value={count("ON_TIME")} />
         <Kpi label={LABEL.GRACE} value={count("GRACE")} />
@@ -50,10 +90,10 @@ export default async function Page({ searchParams }: PageProps<"/mrp/checklist">
         <div className="overflow-x-auto">
           <table data-today-status className="w-full border-collapse text-sm">
             <thead>
-              <tr>{["S.No", "Vendor Code", "Vendor Name", "Status", "Submitted (IST)", "Delay Reason"].map((h) => <th key={h} className="border border-slate-300 bg-slate-100 px-2 py-1.5 text-left text-xs font-semibold text-slate-700">{h}</th>)}</tr>
+              <tr>{["S.No", "Vendor Code", "Vendor Name", "Status", "Submitted (IST)", "Delay Reason", "Alert e-mail"].map((h) => <th key={h} className="border border-slate-300 bg-slate-100 px-2 py-1.5 text-left text-xs font-semibold text-slate-700">{h}</th>)}</tr>
             </thead>
             <tbody>
-              {status.length === 0 && <tr><td colSpan={6} className="border border-slate-200 px-2 py-1">No vendors.</td></tr>}
+              {status.length === 0 && <tr><td colSpan={7} className="border border-slate-200 px-2 py-1">No vendors.</td></tr>}
               {status.map((v, i) => (
                 <tr key={v.vendor_id} data-vendor={v.vendor_code} data-bucket={v.bucket}>
                   <td className="border border-slate-200 px-2 py-1">{i + 1}</td>
@@ -62,6 +102,7 @@ export default async function Page({ searchParams }: PageProps<"/mrp/checklist">
                   <td className="border border-slate-200 px-2 py-1"><Badge tone={TONE[v.bucket]}>{LABEL[v.bucket]}</Badge></td>
                   <td className="border border-slate-200 px-2 py-1">{v.time}</td>
                   <td className="border border-slate-200 px-2 py-1">{v.reason ?? "—"}</td>
+                  <td className="border border-slate-200 px-2 py-1 whitespace-nowrap">{alertText(v.vendor_id)}</td>
                 </tr>
               ))}
             </tbody>
