@@ -33,7 +33,7 @@ export function FgCoverageSections({ c, date }: { c: Awaited<ReturnType<typeof c
             <tbody className="divide-y divide-slate-100">
               {c.byMrp.map((m) => (
                 <tr key={m.code}>
-                  <td className={td}><Link className="text-brand-600 hover:underline" href={`/chief/mrp-reports/analytics?mrp=${m.code}&date=${date}`}>{m.code} · {m.name}</Link></td>
+                  <td className={td}><Link className="text-brand-600 hover:underline" href={`/chief/mrp-reports?mrp=${m.code}&date=${date}`}>{m.code} · {m.name}</Link></td>
                   <td className={`${td} text-right`}>{m.vendors}</td><td className={`${td} text-right`}>{m.updated}</td>
                   <td className={`${td} text-right`}>{m.vendors - m.updated ? <span className="font-semibold text-red-700">{m.vendors - m.updated}</span> : 0}</td>
                 </tr>

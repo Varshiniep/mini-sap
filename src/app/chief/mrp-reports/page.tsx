@@ -11,6 +11,7 @@ import type { VendorCoverageRow } from "@/lib/mrp-fg-coverage";
 import { addDays, fmtDate, fmtDateTime, pickDate } from "@/lib/format";
 import { consolidatedCoverage } from "@/lib/mrp-analytics";
 import { PieChart } from "@/components/pie-chart";
+import { MrpAnalyticsView } from "@/components/screens/mrp-analytics-view";
 import { reviewReport } from "../actions";
 import { ReviewForm } from "../review-form";
 
@@ -33,7 +34,7 @@ function MrpStrip({ m }: { m: MrpDayRow }) {
   );
 }
 
-/** First page: every MRP with its vendor and part update counts, a pie, and a link to its analytics. */
+/** First page: every MRP with its vendor and part update counts, pies, and a link to its analytics. */
 async function MrpList({ date }: { date: string }) {
   const [c, reports] = await Promise.all([
     consolidatedCoverage(date),
@@ -42,36 +43,53 @@ async function MrpList({ date }: { date: string }) {
   const statusOf = new Map<string, string>();
   for (const r of reports) if (r.mrp_id && !statusOf.has(r.mrp_id)) statusOf.set(r.mrp_id, r.status);
   const idOf = new Map(c.mrps.map((m) => [m.mrp_code, m.mrp_id]));
-  const n = (v: number, cls = "") => <span className={`text-lg font-semibold ${cls}`}>{v}</span>;
+  const th = "px-3 py-2 text-xs font-semibold text-slate-600 whitespace-nowrap";
+  const td = "px-3 py-2 tabular-nums";
+  const red = (n: number) => <span className={n ? "font-semibold text-red-600" : ""}>{n}</span>;
   return (
-    <div data-mrp-analytics-links className="grid gap-4 xl:grid-cols-2">
-      {c.byMrp.map((m) => {
-        const st = statusOf.get(idOf.get(m.code) ?? "");
-        return (
-          <Card key={m.code} title={<span data-mrp-row={m.code}>{m.code} · {m.name}</span>}
-            actions={<div className="flex items-center gap-2">
-              <Link href={`/chief/mrp-reports/analytics?mrp=${m.code}&date=${date}`} className="rounded border border-brand-600 bg-brand-600 px-3 py-1.5 text-sm text-white hover:bg-brand-700">View analytics</Link>
-              <Link href={`/chief/mrp-reports?mrp=${m.code}&date=${date}`} className="rounded border border-slate-300 px-3 py-1.5 text-sm text-slate-700 hover:bg-slate-50">Daily report</Link>
-            </div>}>
-            <div className="flex flex-wrap items-center justify-between gap-4">
-              <table data-mrp-counts className="text-sm">
-                <tbody className="[&_td]:py-0.5 [&_td:first-child]:pr-6 [&_td:first-child]:text-slate-600">
-                  <tr><td>Vendors handled</td><td>{n(m.assigned)}{m.kdOnly > 0 && <span className="ml-1 text-xs text-slate-400">({m.kdOnly} KD parts only)</span>}</td></tr>
-                  <tr><td>Vendors updated</td><td>{n(m.updated, "text-emerald-600")}</td></tr>
-                  <tr><td>Vendors not updated</td><td>{n(m.vendors - m.updated, m.vendors - m.updated ? "text-red-600" : "")}</td></tr>
-                  <tr><td>Parts updated</td><td>{n(m.partsUpdated, "text-emerald-600")}</td></tr>
-                  <tr><td>Parts not updated</td><td>{n(m.parts - m.partsUpdated, m.parts - m.partsUpdated ? "text-red-600" : "")}</td></tr>
-                  <tr><td>Daily report</td><td>{st ? <Badge tone={REPORT_TONE[st] ?? "grey"}>{st.replaceAll("_", " ").toLowerCase()}</Badge> : <Badge tone="red">not submitted</Badge>}</td></tr>
-                </tbody>
-              </table>
+    <div className="space-y-4">
+      <Card title={`MRPs (${c.byMrp.length}) · FG coverage updates on ${fmtDate(date)}`}>
+        <div className="overflow-x-auto">
+          <table data-mrp-analytics-links className="min-w-full text-sm">
+            <thead><tr className="border-b border-slate-200 bg-slate-50 text-left">
+              <th className={th}>MRP code</th><th className={th}>MRP name</th>
+              {["Vendors handled", "Vendors updated", "Vendors not updated", "Parts updated", "Parts not updated"].map((h) => <th key={h} className={`${th} text-right`}>{h}</th>)}
+              <th className={th}>Daily report</th><th className={th}></th>
+            </tr></thead>
+            <tbody className="divide-y divide-slate-100">
+              {c.byMrp.map((m) => {
+                const st = statusOf.get(idOf.get(m.code) ?? "");
+                return (
+                  <tr key={m.code} data-mrp-row={m.code} data-mrp-counts>
+                    <td className={`${td} font-semibold`}>{m.code}</td>
+                    <td className={td}>{m.name}</td>
+                    <td className={`${td} text-right`}>{m.assigned}{m.kdOnly > 0 && <span className="ml-1 text-xs text-slate-400">({m.kdOnly} KD only)</span>}</td>
+                    <td className={`${td} text-right text-emerald-700`}>{m.updated}</td>
+                    <td className={`${td} text-right`}>{red(m.vendors - m.updated)}</td>
+                    <td className={`${td} text-right text-emerald-700`}>{m.partsUpdated}</td>
+                    <td className={`${td} text-right`}>{red(m.parts - m.partsUpdated)}</td>
+                    <td className={td}><Link href={`/chief/mrp-reports?mrp=${m.code}&date=${date}&view=report`}>{st ? <Badge tone={REPORT_TONE[st] ?? "grey"}>{st.replaceAll("_", " ").toLowerCase()}</Badge> : <Badge tone="red">not submitted</Badge>}</Link></td>
+                    <td className={td}><Link href={`/chief/mrp-reports?mrp=${m.code}&date=${date}`} className="whitespace-nowrap rounded border border-brand-600 bg-brand-600 px-3 py-1 text-xs text-white hover:bg-brand-700">View analytics</Link></td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      </Card>
+      <Card title="Parts updated by MRP">
+        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+          {c.byMrp.map((m) => (
+            <div key={m.code}>
+              <div className="mb-1 text-sm font-medium text-slate-700">{m.code} · {m.name}</div>
               <PieChart title={`${m.code} parts`} unit="parts" slices={[
                 { label: "Parts updated", value: m.partsUpdated, color: "#10b981" },
                 { label: "Parts not updated", value: m.parts - m.partsUpdated, color: "#ef4444" },
               ]} />
             </div>
-          </Card>
-        );
-      })}
+          ))}
+        </div>
+      </Card>
     </div>
   );
 }
@@ -83,12 +101,20 @@ export default async function Page({ searchParams }: PageProps<"/chief/mrp-repor
   const date = pickDate(sp.date, today);
   const dept = await departmentDay(date);
   const mrp = dept.mrps.find((m) => m.mrp_code === sp.mrp);
-  if (!mrp) {
+  if (!mrp || sp.view !== "report") {
     return (
       <div className="space-y-4">
-        <PageHeader title="Individual MRP Reports" subtitle={`Every MRP · FG coverage updates on ${fmtDate(date)} · choose View analytics to open one MRP`}
-          actions={<ExportButtons pdfHref={`/chief/pdf?kind=mrp-list&date=${date}`} pdfLabel="Download PDF" />} />
-        <MrpList date={date} />
+        <PageHeader title="Individual MRP Reports" subtitle={mrp ? `${mrp.mrp_code} · ${mrp.mrp_name} · analytics` : `Every MRP · ${fmtDate(date)} · choose an MRP to see its analytics`}
+          actions={mrp ? undefined : <ExportButtons pdfHref={`/chief/pdf?kind=mrp-list&date=${date}`} pdfLabel="Download PDF" />} />
+        {mrp ? <MrpAnalyticsView sp={sp} /> : (
+          <>
+            <FilterBar>
+              <FilterField label="Date"><input type="date" name="date" defaultValue={date} max={today} className={inputCls} /></FilterField>
+              <FilterField label="MRP"><select name="mrp" defaultValue="" className={inputCls}><option value="">All MRPs (list)</option>{dept.mrps.map((m) => <option key={m.mrp_id} value={m.mrp_code}>{m.mrp_code} · {m.mrp_name}</option>)}</select></FilterField>
+            </FilterBar>
+            <MrpList date={date} />
+          </>
+        )}
       </div>
     );
   }
@@ -106,10 +132,11 @@ export default async function Page({ searchParams }: PageProps<"/chief/mrp-repor
   return (
     <div className="space-y-4">
       <PageHeader title="Individual MRP Reports" subtitle={`${mrp ? `${mrp.mrp_code} · ${mrp.mrp_name}` : "Every MRP"} · ${fmtDate(date)}`} />
-      <Link href={`/chief/mrp-reports?date=${date}`} className="text-sm text-brand-600 hover:underline">← All MRPs</Link>
+      <div className="flex gap-4 text-sm"><Link href={`/chief/mrp-reports?date=${date}`} className="text-brand-600 hover:underline">← All MRPs</Link><Link href={`/chief/mrp-reports?mrp=${mrp.mrp_code}&date=${date}`} className="text-brand-600 hover:underline">{mrp.mrp_code} analytics</Link></div>
       <FilterBar>
         <FilterField label="Date"><input type="date" name="date" defaultValue={date} max={today} className={inputCls} /></FilterField>
         <input type="hidden" name="mrp" value={mrp.mrp_code} />
+        <input type="hidden" name="view" value="report" />
       </FilterBar>
 
       {shown.map((m) => {
@@ -120,7 +147,7 @@ export default async function Page({ searchParams }: PageProps<"/chief/mrp-repor
           : dept.vendors.filter((v) => v.mrpCode === m.mrpCode);
         return (
           <Card key={m.mrpId} title={<span data-mrp-report={m.mrpCode}>{m.mrpCode} · {m.mrpName}</span>}
-            actions={<div className="flex flex-wrap items-center gap-2"><Link href={`/chief/mrp-reports/analytics?mrp=${m.mrpCode}&date=${date}`} className="rounded border border-brand-600 bg-brand-600 px-3 py-1.5 text-sm text-white hover:bg-brand-700 print:hidden">View analytics</Link><ExportButtons csvHref={`/chief/export?kind=vendors&mrp=${m.mrpCode}&date=${date}`} label="vendor table" pdfHref={`/chief/pdf?kind=mrp-daily&mrp=${m.mrpCode}&date=${date}`} pdfLabel="Download PDF" /></div>}>
+            actions={<div className="flex flex-wrap items-center gap-2"><Link href={`/chief/mrp-reports?mrp=${m.mrpCode}&date=${date}`} className="rounded border border-brand-600 bg-brand-600 px-3 py-1.5 text-sm text-white hover:bg-brand-700 print:hidden">View analytics</Link><ExportButtons csvHref={`/chief/export?kind=vendors&mrp=${m.mrpCode}&date=${date}`} label="vendor table" pdfHref={`/chief/pdf?kind=mrp-daily&mrp=${m.mrpCode}&date=${date}`} pdfLabel="Download PDF" /></div>}>
             <div className="space-y-3">
               {latest ? <ReportHeader r={latest} /> : (
                 <p className="text-sm"><Badge tone="red">not submitted</Badge> <span className="text-slate-600">{m.mrpName} has not sent the {fmtDate(date)} report yet. Live figures are shown below.</span></p>
@@ -145,7 +172,7 @@ export default async function Page({ searchParams }: PageProps<"/chief/mrp-repor
             <ul className="divide-y divide-slate-100 text-sm">
               {history.map((r) => (
                 <li key={r.report_id} className="flex flex-wrap items-center justify-between gap-2 py-1.5">
-                  <Link className="font-mono text-xs text-brand-600 hover:underline" href={`/chief/mrp-reports?mrp=${mrp.mrp_code}&date=${r.report_date.toISOString().slice(0, 10)}`}>{r.report_code}</Link>
+                  <Link className="font-mono text-xs text-brand-600 hover:underline" href={`/chief/mrp-reports?mrp=${mrp.mrp_code}&date=${r.report_date.toISOString().slice(0, 10)}&view=report`}>{r.report_code}</Link>
                   <span className="text-xs text-slate-500">{fmtDate(r.report_date)} · v{r.version_no} · sent {fmtDateTime(r.submitted_at)}</span>
                   <Badge tone={REPORT_TONE[r.status] ?? "grey"}>{r.status.replaceAll("_", " ").toLowerCase()}</Badge>
                 </li>

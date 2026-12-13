@@ -96,7 +96,7 @@ export default async function Page({ searchParams }: PageProps<"/chief/consolida
             <tbody>
               {byMrp.map((m) => (
                 <tr key={m.mrpId} data-mrp={m.mrpCode}>
-                  <td className={td}><Link className="text-brand-600 hover:underline" href={`/chief/mrp-reports?mrp=${m.mrpCode}&date=${date}`}>{m.mrpCode} · {m.mrpName}</Link></td>
+                  <td className={td}><Link className="text-brand-600 hover:underline" href={`/chief/mrp-reports?mrp=${m.mrpCode}&date=${date}&view=report`}>{m.mrpCode} · {m.mrpName}</Link></td>
                   <td className={`${td} text-right`}>{m.vendors}</td>
                   <td className={`${td} text-right`}>{m.fgUpdated}</td>
                   <td className={`${td} text-right`}>{m.fgPending}</td>

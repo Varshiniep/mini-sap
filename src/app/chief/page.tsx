@@ -99,7 +99,7 @@ export default async function ChiefDashboard({ searchParams }: PageProps<"/chief
                   <td className={`${td} text-right`}>{m.followupsOpen}</td>
                   <td className={td}>{m.report ? <Badge tone={m.report.status === "REVIEWED" ? "green" : m.report.status === "CLARIFICATION_REQUESTED" ? "red" : "blue"}>{m.report.status.replaceAll("_", " ").toLowerCase()}</Badge> : <Badge tone="red">not submitted</Badge>}</td>
                   <td className={td}>{m.report ? time(m.report.submittedAt) : "—"}</td>
-                  <td className={td}><Link className="text-brand-600 hover:underline" href={`/chief/mrp-reports?mrp=${m.mrpCode}&date=${date}`}>Open report</Link></td>
+                  <td className={td}><Link className="text-brand-600 hover:underline" href={`/chief/mrp-reports?mrp=${m.mrpCode}&date=${date}&view=report`}>Open report</Link></td>
                 </tr>
               ))}
             </tbody>

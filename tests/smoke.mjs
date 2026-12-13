@@ -15,7 +15,7 @@ const ACCOUNTS = {
     "/mrp/coverage-status", `/mrp/coverage-status?vendor=${OWN_VENDOR}`, "/mrp/fg-monitoring", "/mrp/l2-monitoring", "/mrp/kd-monitoring",
     "/mrp/checklist", `/mrp/checklist?vendor=${OWN_VENDOR}&date=2026-12-11`, "/mrp/alerts", "/mrp/alerts?open=1", "/mrp/followups", "/mrp/reports", "/mrp/history?days=30",
     "/mrp/plan-feasibility", "/mrp/plan-feasibility?plan=change:PCR-2026-12-001"],
-  CHIEF01: ["/chief", "/chief/profile", "/chief/heatmap", "/chief/heatmap?vendor=V005", "/chief/mrp-reports", "/chief/mrp-reports?mrp=MRP001&date=2026-12-11",
+  CHIEF01: ["/chief", "/chief/profile", "/chief/heatmap", "/chief/heatmap?vendor=V005", "/chief/mrp-reports", "/chief/mrp-reports?mrp=MRP001&date=2026-12-11", "/chief/mrp-reports?mrp=MRP001&date=2026-12-11&view=report",
     "/chief/consolidated", "/chief/checklist-alerts", "/chief/checklist-alerts?vendor=V005&date=2026-12-11", "/chief/plan-changes", "/chief/power-bi",
     "/chief/management-reports", "/chief/vendor-analysis?days=60", "/chief/fg-coverage", "/chief/mrp-reports/analytics?mrp=MRP002", "/chief/archive", "/chief/archive?type=MRP_DAILY&mrp=MRP002",
     "/chief/heatmap?category=L2&plant=HVF1", "/chief/heatmap?material=100", "/chief/consolidated?vendor=V001", "/chief/plan-changes?change=PCR-2026-12-001",
@@ -259,14 +259,18 @@ for (const id of ["MRP002", "MRP003"]) {
     ok(await page.locator('[data-export] a[href^="/chief/pdf"]').count() > 0, `${u} has a Download PDF button`);
   }
   await page.goto(`${BASE}/chief/mrp-reports`);
-  ok(await page.locator("[data-mrp-row]").count() > 1 && await page.locator("[data-mrp-counts]").count() === await page.locator("[data-mrp-row]").count() && await page.locator("[data-mrp-analytics-links] [data-pie]").count() > 1, "Individual MRP Reports lists every MRP with vendor and part counts and a pie");
+  ok(await page.locator("[data-mrp-row]").count() > 1 && await page.locator("[data-mrp-counts]").count() === await page.locator("[data-mrp-row]").count() && await page.locator("[data-pie]").count() > 1 && await page.locator("form select[name=mrp]").count() === 1, "Individual MRP Reports has date and MRP filters and lists every MRP with vendor and part counts and pies");
+  await page.selectOption("form select[name=mrp]", "MRP002");
+  await page.click("form:has(select[name=mrp]) button");
+  await page.waitForSelector("[data-mrp-analytics=MRP002]");
+  ok(await page.locator("[data-coverage-kpis]").count() === 1, "choosing an MRP in the dropdown shows its analytics");
   await page.goto(`${BASE}/chief/heatmap`);
   const hh = (await page.locator("[data-heat-vendors] thead th").allInnerTexts()).map((h) => h.trim().toLowerCase());
   ok(hh[hh.length - 1] === "overall" && hh[hh.length - 2] === "checklist" && hh.some((h) => /l2 sub-parts/.test(h)) && !hh.some((h) => /stock-out|rolling plan/.test(h)), "heatmap columns: FG coverage, critical hours, L2, KD, checklist, then overall");
   ok(/^\d+( \((D\+\d+|\d+h|\d+%)\))?$/.test((await page.locator("[data-heat-vendors] tbody tr").first().locator("td").nth(2).innerText()).trim()), "heatmap cells show the count with D+N in brackets");
   await page.goto(`${BASE}/chief/mrp-reports`);
-  await page.locator("[data-mrp-analytics-links] a").first().click();
-  await page.waitForURL(/\/chief\/mrp-reports\/analytics/);
+  await page.locator("[data-mrp-analytics-links] a", { hasText: "View analytics" }).first().click();
+  await page.waitForSelector("[data-mrp-analytics]");
   ok(await page.locator("[data-coverage-kpis]").count() === 1 && await page.locator("[data-coverage-matrix] tbody tr").count() > 1 && await page.locator("[data-mrp-kpis]").count() === 1, "clicking an MRP opens its analytics (coverage report, updates, parameters, L2, KD)");
   await page.goto(`${BASE}/chief/vendor-analysis`);
   ok(await page.locator("[data-coverage-trend] tbody tr").count() > 0 && await page.locator("[data-vendor-kpis]").count() === 1, "vendor analysis shows KPIs and the FG coverage trend");
