@@ -14,7 +14,7 @@ import { markAlertRead } from "@/app/mrp/alerts/actions";
 
 const th = "border border-slate-300 bg-slate-100 px-2 py-1.5 text-left text-xs font-semibold text-slate-700 whitespace-nowrap";
 const td = "border border-slate-200 px-2 py-1 text-sm text-slate-800 whitespace-nowrap";
-const CK_LABEL = { ON_TIME: "Completed on time", GRACE: "Completed in grace", AFTER: "Completed after 10:31", NOT: "Not submitted" } as const;
+const CK_LABEL = { ON_TIME: "Completed on time", GRACE: "Completed in grace", AFTER: "Completed after grace time", NOT: "Not submitted" } as const;
 const CK_TONE = { ON_TIME: "green", GRACE: "yellow", AFTER: "orange", NOT: "red" } as const;
 const time = (d: Date | null) => (d ? fmtDateTime(d).split(", ")[1] : "");
 
@@ -63,7 +63,7 @@ export default async function Page({ searchParams }: PageProps<"/chief/checklist
   return (
     <div className="space-y-4">
       <PageHeader title="15-Parameter Checklist Alerts" subtitle={`Only 10:31 escalations come to you · ${fmtDate(date)}${plant ? ` · ${plant}` : ""}${mrp ? ` · ${mrp.mrp_code}` : ""}`}
-        actions={<ExportButtons csvHref={`/chief/export${qs(base, { kind: "vendors" })}`} label="vendors" />} />
+        actions={<ExportButtons csvHref={`/chief/export${qs(base, { kind: "vendors" })}`} label="vendors" pdfHref={`/chief/pdf${qs(base, { kind: "checklist" })}`} pdfLabel="Download PDF" />} />
       <FilterBar>
         <FilterField label="Date"><input type="date" name="date" defaultValue={date} max={today} className={inputCls} /></FilterField>
         <FilterField label="Plant"><PlantSelect plants={plants} value={plant} /></FilterField>
@@ -74,7 +74,7 @@ export default async function Page({ searchParams }: PageProps<"/chief/checklist
         <Kpi label="Vendors" value={vendors.length} />
         <Kpi label="On time" value={count("ON_TIME")} />
         <Kpi label="In grace" value={count("GRACE")} />
-        <Kpi label="After 10:31" value={count("AFTER")} />
+        <Kpi label="After grace time" value={count("AFTER")} />
         <Kpi label="Not submitted" value={count("NOT")} />
         <Kpi label="10:01 alerts" value={vendors.filter((v) => v.stage1At).length} hint="to vendor and MRP" />
         <Kpi label="10:31 escalations" value={vendors.filter((v) => v.stage2At).length} hint="to you" />
@@ -83,7 +83,7 @@ export default async function Page({ searchParams }: PageProps<"/chief/checklist
         <Card title={`Checklist submission on ${fmtDate(date)}`}>
           <PieChart title="Checklist submission" slices={[
             { label: "On time", value: count("ON_TIME"), color: "#10b981" }, { label: "In grace", value: count("GRACE"), color: "#facc15" },
-            { label: "After 10:31", value: count("AFTER"), color: "#f97316" }, { label: "Not submitted", value: count("NOT"), color: "#ef4444" }]} />
+            { label: "After grace time", value: count("AFTER"), color: "#f97316" }, { label: "Not submitted", value: count("NOT"), color: "#ef4444" }]} />
         </Card>
         <Card title={`Alerts on ${fmtDate(date)}`}>
           <PieChart title="Alerts" slices={[
@@ -138,7 +138,7 @@ export default async function Page({ searchParams }: PageProps<"/chief/checklist
         </div>
       </Card>
 
-      <Card title="14-day checklist matrix" actions={<span className="text-xs text-slate-500">OK on time · G grace · L after 10:31 · N not submitted</span>}>
+      <Card title="14-day checklist matrix" actions={<span className="text-xs text-slate-500">OK on time · G grace · L after grace time · N not submitted</span>}>
         <div className="overflow-x-auto">
           <table data-ck-matrix className="border-collapse text-xs">
             <thead><tr><th className={th}>Vendor</th><th className={th}>MRP</th>{days.map((d) => <th key={d} className={`${th} text-center`}>{fmtDate(d).slice(0, 6)}</th>)}<th className={th}>Missed</th><th className={th}>Late</th></tr></thead>

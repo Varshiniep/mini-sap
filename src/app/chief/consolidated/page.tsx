@@ -11,11 +11,13 @@ import { materialRisks } from "@/lib/chief-risks";
 import { l2MonitorRows, kdMonitorRows, kdBand } from "@/lib/mrp-monitoring";
 import { plantCodes } from "@/lib/mrp-fg-coverage";
 import { checklistHistory14 } from "@/components/screens/checklist";
+import { FgCoverageSections } from "@/components/screens/fg-coverage-report";
+import { consolidatedCoverage } from "@/lib/mrp-analytics";
 import { addDays, fmtDate, fmtDateTime, fmtQty, isoDate, pickDate, qs } from "@/lib/format";
 
 const th = "border border-slate-300 bg-slate-100 px-2 py-1.5 text-left text-xs font-semibold text-slate-700 whitespace-nowrap";
 const td = "border border-slate-200 px-2 py-1 text-sm text-slate-800 whitespace-nowrap";
-const CK_LABEL = { ON_TIME: "On time", GRACE: "In grace", AFTER: "After 10:31", NOT: "Not submitted" } as const;
+const CK_LABEL = { ON_TIME: "On time", GRACE: "In grace", AFTER: "After grace time", NOT: "Not submitted" } as const;
 const CK_TONE = { ON_TIME: "green", GRACE: "yellow", AFTER: "orange", NOT: "red" } as const;
 
 /** All MRPs' reports combined: department totals, MRP-wise comparison, each vendor once, material risks, L2/KD and checklist. */
@@ -27,10 +29,11 @@ export default async function Page({ searchParams }: PageProps<"/chief/consolida
   const [dept, plants] = await Promise.all([departmentDay(date), plantCodes()]);
   const plant = sp.plant && plants.includes(sp.plant) ? sp.plant : undefined;
   const mrp = dept.mrps.find((m) => m.mrp_code === sp.mrp);
-  const vendors = dept.vendors.filter((v) => (!mrp || v.mrpCode === mrp.mrp_code) && (!plant || v.plants.includes(plant)) && (!sp.vendor || v.vendorCode === sp.vendor));
+  const vendorCode = sp.vendor?.trim().toUpperCase() || undefined;
+  const vendors = dept.vendors.filter((v) => (!mrp || v.mrpCode === mrp.mrp_code) && (!plant || v.plants.includes(plant)) && (!vendorCode || v.vendorCode === vendorCode));
   const ids = vendors.map((v) => v.vendorId);
   const from = addDays(date, -13);
-  const [risksAll, l2, kd, hist, params] = await Promise.all([
+  const [risksAll, l2, kd, hist, params, fgc] = await Promise.all([
     materialRisks(vendors, date),
     l2MonitorRows(ids, date),
     kdMonitorRows(ids, date),
@@ -42,6 +45,7 @@ export default async function Page({ searchParams }: PageProps<"/chief/consolida
       FROM reporting.fact_checklist_response
       WHERE is_latest_of_day AND reporting_date BETWEEN ${from}::date AND ${date}::date AND vendor_id = ANY(${ids}::uuid[])
       GROUP BY 1, 2 ORDER BY 1`,
+    consolidatedCoverage(date, mrp?.mrp_code, vendorCode),
   ]);
   const risks = risksAll.filter((r) => !plant || r.plantCode === plant);
   const l2Rows = l2.filter((r) => !plant || r.plantCode === plant);
@@ -52,16 +56,17 @@ export default async function Page({ searchParams }: PageProps<"/chief/consolida
   const byMrp = dept.byMrp.filter((m) => !mrp || m.mrpId === mrp.mrp_id);
   const days = Array.from({ length: 14 }, (_, i) => addDays(from, i));
   const trend = (pred: (s: string | null) => boolean) => days.map((d) => hist.filter((h) => isoDate(h.reporting_date) === d && pred(h.checklist_status)).length);
-  const base = { date, plant, mrp: mrp?.mrp_code, vendor: sp.vendor };
+  const base = { date, plant, mrp: mrp?.mrp_code, vendor: vendorCode };
 
   return (
     <div className="space-y-4">
-      <PageHeader title="Consolidated MRP Reports" subtitle={`All MRPs combined · ${fmtDate(date)}${plant ? ` · ${plant}` : ""}${mrp ? ` · ${mrp.mrp_code}` : ""}${sp.vendor ? ` · vendor ${sp.vendor}` : ""}`}
+      <PageHeader title="Consolidated MRP & FG Coverage Report" subtitle={`All MRPs combined · ${fmtDate(date)}${plant ? ` · ${plant}` : ""}${mrp ? ` · ${mrp.mrp_code}` : ""}${vendorCode ? ` · vendor ${vendorCode}` : ""}`}
         actions={<ExportButtons csvHref={"/chief/export" + qs({ kind: "vendors" }, base)} label="vendors" pdfHref={"/chief/pdf" + qs({ kind: "consolidated" }, base)} pdfLabel="Download PDF" />} />
       <FilterBar>
         <FilterField label="Date"><input type="date" name="date" defaultValue={date} max={today} className={inputCls} /></FilterField>
         <FilterField label="Plant"><PlantSelect plants={plants} value={plant} /></FilterField>
         <FilterField label="MRP"><select name="mrp" defaultValue={mrp?.mrp_code ?? ""} className={inputCls}><option value="">All MRPs</option>{dept.mrps.map((m) => <option key={m.mrp_id} value={m.mrp_code}>{m.mrp_code} · {m.mrp_name}</option>)}</select></FilterField>
+        <FilterField label="Vendor code"><input name="vendor" defaultValue={vendorCode ?? ""} placeholder="e.g. V005" className={`${inputCls} w-24`} /></FilterField>
       </FilterBar>
 
       <Card title="Department overview">
@@ -79,6 +84,11 @@ export default async function Page({ searchParams }: PageProps<"/chief/consolida
         </div>
       </Card>
 
+      <div id="fg-coverage" />
+      <h2 className="pt-2 text-base font-semibold text-slate-800">FG coverage{plant ? <span className="ml-2 text-xs font-normal text-slate-500">(all plants; the plant filter applies to the sections below)</span> : null}</h2>
+      <FgCoverageSections c={fgc} date={date} />
+
+      <h2 className="pt-2 text-base font-semibold text-slate-800">MRP reports</h2>
       <Card title="MRP-wise comparison" actions={<ExportButtons csvHref={"/chief/export" + qs({ kind: "mrps" }, base)} label="MRPs" />}>
         <div className="overflow-x-auto">
           <table data-mrp-compare className="w-full border-collapse">
@@ -181,7 +191,7 @@ export default async function Page({ searchParams }: PageProps<"/chief/consolida
           <StackedBarChart title="14-day checklist trend" categories={days.map((d) => fmtDate(d).slice(0, 6))} series={[
             { label: "On time", color: "#16a34a", values: trend((s) => s === "COMPLETED_ON_TIME") },
             { label: "In grace", color: "#f59e0b", values: trend((s) => s === "COMPLETED_IN_GRACE") },
-            { label: "After 10:31", color: "#ea580c", values: trend((s) => s === "COMPLETED_AFTER_GRACE" || s === "COMPLETED_LATE") },
+            { label: "After grace time", color: "#ea580c", values: trend((s) => s === "COMPLETED_AFTER_GRACE" || s === "COMPLETED_LATE") },
             { label: "Not submitted", color: "#dc2626", values: trend((s) => s === "MISSED") },
           ]} />
         </div>

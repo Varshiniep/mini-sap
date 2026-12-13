@@ -72,7 +72,7 @@ export async function managementReport(date: string, preparedBy: string, remarks
   obs.push(`${f.fgUpdated} of ${f.vendors} vendors updated FG stock; ${f.fgPending} had not updated.`);
   obs.push(`${f.red} vendors have a part below D+2 (or KD below 35 days) and ${f.orange} are at D+2; ${risks.length} parts are at or below D+2.`);
   if (f.kdRed) obs.push(`${f.kdRed} vendors have KD coverage below 35 days.`);
-  obs.push(`Checklist: ${f.onTime} on time, ${f.grace} in grace, ${f.after} after 10:31, ${f.notSubmitted} not submitted; ${f.stage2} vendors were escalated at 10:31.`);
+  obs.push(`Checklist: ${f.onTime} on time, ${f.grace} in grace, ${f.after} after grace time, ${f.notSubmitted} not submitted; ${f.stage2} vendors were escalated at 10:31.`);
   if (missed.length) obs.push(`${missed.length} vendors missed the checklist on 2 or more of the last 14 days.`);
   const topParam = [...params].sort((a, b) => b.red - a.red)[0];
   if (topParam && topParam.red) obs.push(`The checklist parameter with the most red answers in 14 days is "${topParam.parameter_name}" (${topParam.red} red answers from ${topParam.vendors} vendors).`);

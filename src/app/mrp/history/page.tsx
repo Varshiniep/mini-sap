@@ -46,7 +46,7 @@ export default async function Page({ searchParams }: PageProps<"/mrp/history">) 
           <PieChart title="Checklist timing" unit="days" slices={[
             { label: "On time", value: sum("on_time"), color: GREEN },
             { label: "In grace", value: sum("in_grace"), color: AMBER },
-            { label: "After 10:31", value: sum("after_grace"), color: ORANGE },
+            { label: "After grace time", value: sum("after_grace"), color: ORANGE },
             { label: "Not submitted", value: sum("missed"), color: RED },
           ]} />
         </Card>
@@ -58,7 +58,7 @@ export default async function Page({ searchParams }: PageProps<"/mrp/history">) 
         <StackedBarChart title="Checklist by day" categories={cats} series={[
           { label: "On time", color: GREEN, values: byDay.map((d) => d.on_time) },
           { label: "In grace", color: AMBER, values: byDay.map((d) => d.in_grace) },
-          { label: "After 10:31", color: ORANGE, values: byDay.map((d) => d.after_grace) },
+          { label: "After grace time", color: ORANGE, values: byDay.map((d) => d.after_grace) },
           { label: "Not submitted", color: RED, values: byDay.map((d) => d.missed) },
         ]} />
       </Card>

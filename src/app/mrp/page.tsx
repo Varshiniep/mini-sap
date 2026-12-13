@@ -56,7 +56,7 @@ export default async function MrpDashboard() {
           <PieChart title="Checklist timing" slices={[
             { label: "On time (by 10:00)", value: timing.onTime, color: GREEN },
             { label: "In grace (10:01–10:30)", value: timing.grace, color: AMBER },
-            { label: "After 10:31", value: timing.late, color: ORANGE },
+            { label: "After grace time", value: timing.late, color: ORANGE },
             { label: "Not submitted", value: ids.length - ckUpdated, color: RED },
           ]} />
         </Card>

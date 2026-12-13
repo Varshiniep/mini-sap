@@ -174,7 +174,7 @@ export default async function Page({ searchParams }: PageProps<"/chief/mrp-repor
         <div className="grid gap-4 lg:grid-cols-2">
           <StackedBarChart title="Checklist submission, vendors per day" categories={cats} height={200} series={[
             { label: "On time", color: G, values: a.ckDay.map((d) => d.onTime) }, { label: "In grace", color: Y, values: a.ckDay.map((d) => d.grace) },
-            { label: "After 10:31", color: O, values: a.ckDay.map((d) => d.late) }, { label: "Not submitted", color: R, values: a.ckDay.map((d) => d.missed) }]} />
+            { label: "After grace time", color: O, values: a.ckDay.map((d) => d.late) }, { label: "Not submitted", color: R, values: a.ckDay.map((d) => d.missed) }]} />
           <div>
             <div className="mb-2 text-xs font-medium uppercase tracking-wide text-slate-500">Answers outside norm in the period, by parameter</div>
             <HBarChart title="Answers outside norm by parameter" color={R} items={a.ckRed.map((r) => ({ label: `${r.parameter_code} ${r.parameter_name}`, value: r.n, hint: `${r.parameter_name}: ${r.n} answers outside norm from ${r.vendors} vendors` }))} />

@@ -68,7 +68,7 @@ export default async function Page({ searchParams }: PageProps<"/chief/power-bi"
         </div>
         <div className="grid gap-4 lg:grid-cols-3">
           <Card title="FG coverage today"><PieChart title="FG coverage" slices={[{ label: "Below D+2", value: count(vendors, (v) => v.fgColour === "RED"), color: C.red }, { label: "At D+2", value: count(vendors, (v) => v.fgColour === "ORANGE"), color: C.orange }, { label: "Above D+2", value: count(vendors, (v) => v.fgColour === "GREEN"), color: C.green }, { label: "Not reported / KD only", value: count(vendors, (v) => !v.fgColour), color: C.grey }]} /></Card>
-          <Card title="Checklist today"><PieChart title="Checklist" slices={[{ label: "On time", value: count(vendors, (v) => v.checklist === "ON_TIME"), color: C.green }, { label: "In grace", value: count(vendors, (v) => v.checklist === "GRACE"), color: C.yellow }, { label: "After 10:31", value: count(vendors, (v) => v.checklist === "AFTER"), color: C.orange }, { label: "Not submitted", value: count(vendors, (v) => v.checklist === "NOT"), color: C.red }]} /></Card>
+          <Card title="Checklist today"><PieChart title="Checklist" slices={[{ label: "On time", value: count(vendors, (v) => v.checklist === "ON_TIME"), color: C.green }, { label: "In grace", value: count(vendors, (v) => v.checklist === "GRACE"), color: C.yellow }, { label: "After grace time", value: count(vendors, (v) => v.checklist === "AFTER"), color: C.orange }, { label: "Not submitted", value: count(vendors, (v) => v.checklist === "NOT"), color: C.red }]} /></Card>
           <Card title="MRP reports today"><PieChart title="MRP reports" unit="MRPs" slices={[{ label: "Reviewed", value: count(byMrp, (m) => m.report?.status === "REVIEWED"), color: C.green }, { label: "Submitted", value: count(byMrp, (m) => !!m.report && m.report.status !== "REVIEWED"), color: C.blue }, { label: "Not submitted", value: count(byMrp, (m) => !m.report), color: C.red }]} /></Card>
         </div>
         <Card title="Heatmap vendors at risk, last 14 days">
@@ -92,7 +92,7 @@ export default async function Page({ searchParams }: PageProps<"/chief/power-bi"
           <Card title="Checklist by MRP"><StackedBarChart title="Checklist by MRP" categories={cats} series={[
             { label: "On time", color: C.green, values: byMrp.map((m) => count(m.v, (v) => v.checklist === "ON_TIME")) },
             { label: "In grace", color: C.yellow, values: byMrp.map((m) => count(m.v, (v) => v.checklist === "GRACE")) },
-            { label: "After 10:31", color: C.orange, values: byMrp.map((m) => count(m.v, (v) => v.checklist === "AFTER")) },
+            { label: "After grace time", color: C.orange, values: byMrp.map((m) => count(m.v, (v) => v.checklist === "AFTER")) },
             { label: "Not submitted", color: C.red, values: byMrp.map((m) => count(m.v, (v) => v.checklist === "NOT")) },
           ]} /></Card>
         </div>
@@ -229,7 +229,7 @@ export default async function Page({ searchParams }: PageProps<"/chief/power-bi"
         <div className="grid gap-4 lg:grid-cols-2">
           <Card title="Checklist timing, last 14 days"><StackedBarChart title="Checklist trend" categories={trend.map((t) => short(t.d))} series={[
             { label: "On time", color: C.green, values: trend.map((t) => t.on_time) }, { label: "In grace", color: C.yellow, values: trend.map((t) => t.in_grace) },
-            { label: "After 10:31", color: C.orange, values: trend.map((t) => t.after_grace) }, { label: "Not submitted", color: C.red, values: trend.map((t) => t.missed) },
+            { label: "After grace time", color: C.orange, values: trend.map((t) => t.after_grace) }, { label: "Not submitted", color: C.red, values: trend.map((t) => t.missed) },
           ]} /></Card>
           <Card title="10:01 alerts and 10:31 escalations"><StackedBarChart title="Alerts trend" categories={trend.map((t) => short(t.d))} series={[
             { label: "10:01 alerts", color: C.yellow, values: trend.map((t) => t.stage1) }, { label: "10:31 escalations", color: C.red, values: trend.map((t) => t.stage2) },
@@ -318,7 +318,7 @@ export default async function Page({ searchParams }: PageProps<"/chief/power-bi"
         <Card title="Day-wise figures, last 14 days">
           <StackedBarChart title="Day-wise checklist" categories={trend.map((t) => short(t.d))} series={[
             { label: "On time", color: C.green, values: trend.map((t) => t.on_time) }, { label: "In grace", color: C.yellow, values: trend.map((t) => t.in_grace) },
-            { label: "After 10:31", color: C.orange, values: trend.map((t) => t.after_grace) }, { label: "Not submitted", color: C.red, values: trend.map((t) => t.missed) },
+            { label: "After grace time", color: C.orange, values: trend.map((t) => t.after_grace) }, { label: "Not submitted", color: C.red, values: trend.map((t) => t.missed) },
           ]} />
         </Card>
         <Card title="Day-wise table">
@@ -327,7 +327,7 @@ export default async function Page({ searchParams }: PageProps<"/chief/power-bi"
             { key: "v", header: "Vendors", align: "right", cell: (t) => t.vendors },
             { key: "o", header: "On time", align: "right", cell: (t) => t.on_time },
             { key: "g", header: "In grace", align: "right", cell: (t) => t.in_grace },
-            { key: "a", header: "After 10:31", align: "right", cell: (t) => t.after_grace },
+            { key: "a", header: "After grace time", align: "right", cell: (t) => t.after_grace },
             { key: "m", header: "Not submitted", align: "right", cell: (t) => t.missed },
             { key: "s1", header: "10:01 alerts", align: "right", cell: (t) => t.stage1 },
             { key: "s2", header: "10:31 escalations", align: "right", cell: (t) => t.stage2 },
@@ -343,7 +343,7 @@ export default async function Page({ searchParams }: PageProps<"/chief/power-bi"
   return (
     <div className="space-y-4">
       <PageHeader title="Analytics Report" subtitle={`${PAGES[pageNo - 1]} · ${fmtDate(from)} to ${fmtDate(date)}${plant ? ` · ${plant}` : ""}${mrp ? ` · ${mrp.mrp_code}` : ""}${vendorCode ? ` · ${vendorCode}` : ""}`}
-        actions={<ExportButtons csvHref={`/chief/export${qs({ date, plant, mrp: mrp?.mrp_code, vendor: vendorCode }, { kind: "vendors" })}`} label="vendors" />} />
+        actions={<ExportButtons csvHref={`/chief/export${qs({ date, plant, mrp: mrp?.mrp_code, vendor: vendorCode }, { kind: "vendors" })}`} label="vendors" pdfHref={`/chief/pdf${qs({ date, plant, mrp: mrp?.mrp_code, vendor: vendorCode }, { kind: "analytics" })}`} pdfLabel="Download PDF" />} />
       <nav data-bi-pages className="flex flex-wrap gap-1 border-b border-slate-200">
         {PAGES.map((p, i) => (
           <Link key={p} href={`/chief/power-bi${qs(base, { page: i + 1 })}`} className={`rounded-t px-3 py-1.5 text-sm ${i + 1 === pageNo ? "bg-brand-600 font-medium text-white" : "text-slate-600 hover:bg-slate-100"}`}>{p}</Link>

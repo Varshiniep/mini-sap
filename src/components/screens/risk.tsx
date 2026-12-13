@@ -9,6 +9,8 @@ import { ChecklistStatusBadge } from "@/components/screens/checklist";
 // only the daily checklist escalates. The heatmap is for monitoring.
 
 export const RISK_CATEGORIES = ["FG_COVERAGE", "CRITICAL_HOURS", "STOCKOUT", "FG_STOCK", "ROLLING_PLAN", "L2", "KD"] as const;
+/** The categories on the vendor heatmap grid, in the order the Chief MRP reads them. Overall comes from these. */
+export const HEAT_COLUMNS = ["FG_COVERAGE", "CRITICAL_HOURS", "L2", "KD"] as const;
 export const RISK_LABEL: Record<string, string> = {
   FG_COVERAGE: "FG coverage",
   CRITICAL_HOURS: "Critical hours",
@@ -21,7 +23,7 @@ export const RISK_LABEL: Record<string, string> = {
 const SEV_COLOUR = ["GREY", "GREEN", "YELLOW", "ORANGE", "RED"];
 export const colourOf = (sev: number | null) => SEV_COLOUR[sev ?? 0] ?? "GREY";
 
-type Cell = { sev: number | null; grey: number; n: number; reason: string | null; val?: number | null };
+type Cell = { sev: number | null; grey: number; n: number; reason: string | null; val?: number | null; atRisk?: number };
 
 /** Hours or days as the D+N the planners use: under a day stays in hours. */
 export function dPlus(days: number) {
@@ -30,13 +32,13 @@ export function dPlus(days: number) {
 
 /**
  * The figure behind a risk, read from the assessment reason (or the lowest value for a vendor):
- * FG coverage and critical hours as D+N, KD as days, L2 as % of requirement, rolling plan as delayed slots.
+ * FG coverage, critical hours and KD as D+N, L2 as % of requirement, rolling plan as delayed slots.
  */
 export function riskValue(category: string, reason: string | null | undefined, val?: number | null): string | null {
   const num = (re: RegExp) => { const m = reason?.match(re); return m ? Number(m[1]) : null; };
   if (category === "FG_COVERAGE") { const d = val ?? num(/overage ([0-9.]+) days/); return d === null ? null : dPlus(d); }
   if (category === "CRITICAL_HOURS") { const h = val ?? num(/overage ([0-9.]+) hours/); return h === null ? null : dPlus(h / 24); }
-  if (category === "KD") { const d = val ?? num(/overage ([0-9.]+) days/); return d === null ? null : `${Math.round(d)} d`; }
+  if (category === "KD") { const d = val ?? num(/overage ([0-9.]+) days/); return d === null ? null : dPlus(d); }
   if (category === "L2") { const m = reason?.match(/available ([0-9.]+) vs required ([0-9.]+)/); return m && Number(m[2]) ? `${Math.round((100 * Number(m[1])) / Number(m[2]))}%` : null; }
   if (category === "ROLLING_PLAN") { const n = num(/([0-9]+) delayed/); return n ? `${n} late` : null; }
   return null;
@@ -49,12 +51,13 @@ export type VendorHeatRow = {
 
 export async function vendorHeatmap(vendorIds: string[] | null, date: string, mrpId?: string | null) {
   if (vendorIds && vendorIds.length === 0) return [];
-  const rows = await prisma.$queryRaw<{ vendor_id: string; vendor_code: string; vendor_name: string; mrp_code: string | null; checklist_status: string | null; risk_category: string | null; sev: number | null; grey: number; n: number; reason: string | null; val: number | null }[]>`
+  const rows = await prisma.$queryRaw<{ vendor_id: string; vendor_code: string; vendor_name: string; mrp_code: string | null; checklist_status: string | null; risk_category: string | null; sev: number | null; grey: number; n: number; reason: string | null; val: number | null; at_risk: number }[]>`
     SELECT v.vendor_id, v.vendor_code, v.vendor_name, dv.current_mrp_code AS mrp_code, d.checklist_status,
            r.risk_category, max(r.risk_severity)::int AS sev,
            (count(*) FILTER (WHERE r.heatmap_colour = 'GREY'))::int AS grey, count(r.risk_assessment_id)::int AS n,
            (array_agg(r.reason ORDER BY r.risk_severity DESC NULLS LAST))[1] AS reason,
-           min(NULLIF(substring(r.reason from 'overage ([0-9.]+) (?:days|hours)'), '')::numeric)::float8 AS val
+           min(NULLIF(substring(r.reason from 'overage ([0-9.]+) (?:days|hours)'), '')::numeric)::float8 AS val,
+           (count(DISTINCT coalesce(r.allocation_id::text, r.risk_assessment_id::text)) FILTER (WHERE r.risk_severity >= 3))::int AS at_risk
     FROM core.vendor v
     JOIN reporting.dim_vendor dv ON dv.vendor_id = v.vendor_id
     LEFT JOIN compliance.vendor_daily_compliance d ON d.vendor_id = v.vendor_id AND d.reporting_date = ${date}::date
@@ -69,7 +72,7 @@ export async function vendorHeatmap(vendorIds: string[] | null, date: string, mr
     if (!out.has(r.vendor_id)) out.set(r.vendor_id, { vendor_id: r.vendor_id, vendor_code: r.vendor_code, vendor_name: r.vendor_name, mrp_code: r.mrp_code, checklist_status: r.checklist_status, cells: {}, worst: null });
     const v = out.get(r.vendor_id)!;
     if (r.risk_category) {
-      v.cells[r.risk_category] = { sev: r.sev, grey: r.grey, n: r.n, reason: r.reason, val: r.val };
+      v.cells[r.risk_category] = { sev: r.sev, grey: r.grey, n: r.n, reason: r.reason, val: r.val, atRisk: r.at_risk };
       if (r.sev != null && (v.worst == null || r.sev > v.worst)) v.worst = r.sev;
     }
   }
@@ -93,6 +96,17 @@ export function HeatLegend() {
   );
 }
 
+/** Overall colour of a vendor from the categories shown on the grid. */
+export function overallOf(r: VendorHeatRow): number | null {
+  let w: number | null = null;
+  for (const c of HEAT_COLUMNS) { const s = r.cells[c]?.sev; if (s != null && (w == null || s > w)) w = s; }
+  return w;
+}
+
+/**
+ * Vendor grid: FG coverage, critical hours, L2 sub-parts and KD parts, then the checklist and the overall colour.
+ * Each cell shows the number of parts at risk and, in brackets, the lowest cover (D+N; L2 as % of requirement).
+ */
 export function VendorHeatmapGrid({ rows, hrefFor }: { rows: VendorHeatRow[]; hrefFor?: (r: VendorHeatRow) => string }) {
   return (
     <DataTable
@@ -102,17 +116,18 @@ export function VendorHeatmapGrid({ rows, hrefFor }: { rows: VendorHeatRow[]; hr
       columns={[
         { key: "v", header: "Vendor", cell: (r) => hrefFor ? <Link className="font-medium text-brand-600 hover:underline" href={hrefFor(r)}>{r.vendor_code} · {r.vendor_name}</Link> : `${r.vendor_code} · ${r.vendor_name}` },
         { key: "m", header: "MRP", cell: (r) => r.mrp_code },
-        { key: "w", header: "Overall", cell: (r) => <HeatBadge colour={colourOf(r.worst)} /> },
-        ...RISK_CATEGORIES.map((c) => ({
+        ...HEAT_COLUMNS.map((c) => ({
           key: c,
           header: RISK_LABEL[c],
           cell: (r: VendorHeatRow) => {
             const cell = r.cells[c];
             if (!cell) return <span className="text-xs text-slate-300">n/a</span>;
-            return <span title={cell.reason ?? ""}><HeatBadge colour={colourOf(cell.sev)}>{riskValue(c, cell.reason, cell.val) ?? (cell.n > 1 ? cell.n : "")}</HeatBadge></span>;
+            const v = riskValue(c, cell.reason, cell.val);
+            return <span title={cell.reason ?? ""}><HeatBadge colour={colourOf(cell.sev)}>{`${cell.atRisk ?? 0}${v ? ` (${v})` : ""}`}</HeatBadge></span>;
           },
         })),
         { key: "ck", header: "Checklist", cell: (r) => <ChecklistStatusBadge status={r.checklist_status} /> },
+        { key: "w", header: "Overall", cell: (r) => <HeatBadge colour={colourOf(overallOf(r))} /> },
       ]}
     />
   );

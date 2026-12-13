@@ -9,6 +9,8 @@ import { ExportButtons } from "@/components/export-buttons";
 import { departmentDay, type MrpDayRow } from "@/lib/chief";
 import type { VendorCoverageRow } from "@/lib/mrp-fg-coverage";
 import { addDays, fmtDate, fmtDateTime, pickDate } from "@/lib/format";
+import { consolidatedCoverage } from "@/lib/mrp-analytics";
+import { PieChart } from "@/components/pie-chart";
 import { reviewReport } from "../actions";
 import { ReviewForm } from "../review-form";
 
@@ -24,9 +26,52 @@ function MrpStrip({ m }: { m: MrpDayRow }) {
       <Kpi label="Assigned vendors" value={m.vendors} />
       <Kpi label="FG updated" value={`${m.fgUpdated} / ${m.vendors}`} />
       <Kpi label="Below / at / above D+2" value={<span><span className="text-red-600">{m.red}</span> / <span className="text-orange-500">{m.orange}</span> / <span className="text-emerald-600">{m.green}</span></span>} hint={`${m.notReported} not reported`} />
-      <Kpi label="Checklist not submitted" value={m.ck.NOT} hint={`${m.ck.GRACE} in grace · ${m.ck.AFTER} after 10:31`} />
+      <Kpi label="Checklist not submitted" value={m.ck.NOT} hint={`${m.ck.GRACE} in grace · ${m.ck.AFTER} after grace time`} />
       <Kpi label="10:01 / 10:31 alerts" value={`${m.stage1} / ${m.stage2}`} />
       <Kpi label="Open follow-ups" value={m.followupsOpen} />
+    </div>
+  );
+}
+
+/** First page: every MRP with its vendor and part update counts, a pie, and a link to its analytics. */
+async function MrpList({ date }: { date: string }) {
+  const [c, reports] = await Promise.all([
+    consolidatedCoverage(date),
+    prisma.report_snapshot.findMany({ where: { report_type: "MRP_DAILY", report_date: new Date(date) }, select: { mrp_id: true, status: true }, orderBy: [{ version_no: "desc" }] }),
+  ]);
+  const statusOf = new Map<string, string>();
+  for (const r of reports) if (r.mrp_id && !statusOf.has(r.mrp_id)) statusOf.set(r.mrp_id, r.status);
+  const idOf = new Map(c.mrps.map((m) => [m.mrp_code, m.mrp_id]));
+  const n = (v: number, cls = "") => <span className={`text-lg font-semibold ${cls}`}>{v}</span>;
+  return (
+    <div data-mrp-analytics-links className="grid gap-4 xl:grid-cols-2">
+      {c.byMrp.map((m) => {
+        const st = statusOf.get(idOf.get(m.code) ?? "");
+        return (
+          <Card key={m.code} title={<span data-mrp-row={m.code}>{m.code} · {m.name}</span>}
+            actions={<div className="flex items-center gap-2">
+              <Link href={`/chief/mrp-reports/analytics?mrp=${m.code}&date=${date}`} className="rounded border border-brand-600 bg-brand-600 px-3 py-1.5 text-sm text-white hover:bg-brand-700">View analytics</Link>
+              <Link href={`/chief/mrp-reports?mrp=${m.code}&date=${date}`} className="rounded border border-slate-300 px-3 py-1.5 text-sm text-slate-700 hover:bg-slate-50">Daily report</Link>
+            </div>}>
+            <div className="flex flex-wrap items-center justify-between gap-4">
+              <table data-mrp-counts className="text-sm">
+                <tbody className="[&_td]:py-0.5 [&_td:first-child]:pr-6 [&_td:first-child]:text-slate-600">
+                  <tr><td>Vendors handled</td><td>{n(m.assigned)}{m.kdOnly > 0 && <span className="ml-1 text-xs text-slate-400">({m.kdOnly} KD parts only)</span>}</td></tr>
+                  <tr><td>Vendors updated</td><td>{n(m.updated, "text-emerald-600")}</td></tr>
+                  <tr><td>Vendors not updated</td><td>{n(m.vendors - m.updated, m.vendors - m.updated ? "text-red-600" : "")}</td></tr>
+                  <tr><td>Parts updated</td><td>{n(m.partsUpdated, "text-emerald-600")}</td></tr>
+                  <tr><td>Parts not updated</td><td>{n(m.parts - m.partsUpdated, m.parts - m.partsUpdated ? "text-red-600" : "")}</td></tr>
+                  <tr><td>Daily report</td><td>{st ? <Badge tone={REPORT_TONE[st] ?? "grey"}>{st.replaceAll("_", " ").toLowerCase()}</Badge> : <Badge tone="red">not submitted</Badge>}</td></tr>
+                </tbody>
+              </table>
+              <PieChart title={`${m.code} parts`} unit="parts" slices={[
+                { label: "Parts updated", value: m.partsUpdated, color: "#10b981" },
+                { label: "Parts not updated", value: m.parts - m.partsUpdated, color: "#ef4444" },
+              ]} />
+            </div>
+          </Card>
+        );
+      })}
     </div>
   );
 }
@@ -38,6 +83,15 @@ export default async function Page({ searchParams }: PageProps<"/chief/mrp-repor
   const date = pickDate(sp.date, today);
   const dept = await departmentDay(date);
   const mrp = dept.mrps.find((m) => m.mrp_code === sp.mrp);
+  if (!mrp) {
+    return (
+      <div className="space-y-4">
+        <PageHeader title="Individual MRP Reports" subtitle={`Every MRP · FG coverage updates on ${fmtDate(date)} · choose View analytics to open one MRP`}
+          actions={<ExportButtons pdfHref={`/chief/pdf?kind=mrp-list&date=${date}`} pdfLabel="Download PDF" />} />
+        <MrpList date={date} />
+      </div>
+    );
+  }
   const shown = mrp ? dept.byMrp.filter((m) => m.mrpId === mrp.mrp_id) : dept.byMrp;
   const reports = await prisma.report_snapshot.findMany({
     where: { report_type: "MRP_DAILY", report_date: new Date(date), mrp_id: { in: shown.map((m) => m.mrpId) } },
@@ -52,19 +106,10 @@ export default async function Page({ searchParams }: PageProps<"/chief/mrp-repor
   return (
     <div className="space-y-4">
       <PageHeader title="Individual MRP Reports" subtitle={`${mrp ? `${mrp.mrp_code} · ${mrp.mrp_name}` : "Every MRP"} · ${fmtDate(date)}`} />
-      <div data-mrp-analytics-links className="flex flex-wrap items-center gap-2">
-        <span className="text-sm text-slate-600">Analytics for one MRP:</span>
-        {dept.byMrp.map((m) => (
-          <Link key={m.mrpId} href={`/chief/mrp-reports/analytics?mrp=${m.mrpCode}&date=${date}`} className="rounded-lg border border-brand-600/40 bg-white px-3 py-1.5 text-sm text-brand-700 shadow-sm hover:bg-brand-50">
-            <span className="font-semibold">{m.mrpCode}</span> {m.mrpName} · {m.vendors} vendors →
-          </Link>
-        ))}
-      </div>
+      <Link href={`/chief/mrp-reports?date=${date}`} className="text-sm text-brand-600 hover:underline">← All MRPs</Link>
       <FilterBar>
         <FilterField label="Date"><input type="date" name="date" defaultValue={date} max={today} className={inputCls} /></FilterField>
-        <FilterField label="MRP">
-          <select name="mrp" defaultValue={mrp?.mrp_code ?? ""} className={inputCls}><option value="">All MRPs</option>{dept.mrps.map((m) => <option key={m.mrp_id} value={m.mrp_code}>{m.mrp_code} · {m.mrp_name}</option>)}</select>
-        </FilterField>
+        <input type="hidden" name="mrp" value={mrp.mrp_code} />
       </FilterBar>
 
       {shown.map((m) => {

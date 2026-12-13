@@ -10,7 +10,7 @@ import { ChecklistTimer } from "./timer";
 type Bucket = "ON_TIME" | "GRACE" | "AFTER" | "NOT";
 const bucket = (st: string | null | undefined): Bucket =>
   st === "COMPLETED_ON_TIME" ? "ON_TIME" : st === "COMPLETED_IN_GRACE" ? "GRACE" : st === "COMPLETED_AFTER_GRACE" || st === "COMPLETED_LATE" ? "AFTER" : "NOT";
-const LABEL: Record<Bucket, string> = { ON_TIME: "On time (by 10:00)", GRACE: "In grace (10:01–10:30)", AFTER: "After 10:31", NOT: "Not submitted" };
+const LABEL: Record<Bucket, string> = { ON_TIME: "On time (by 10:00)", GRACE: "In grace (10:01–10:30)", AFTER: "After grace time", NOT: "Not submitted" };
 const TONE: Record<Bucket, string> = { ON_TIME: "green", GRACE: "yellow", AFTER: "orange", NOT: "red" };
 
 function hhmm(t: Date | string | null) {

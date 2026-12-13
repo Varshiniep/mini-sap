@@ -7,6 +7,7 @@ import { Card, Kpi, PageHeader, Badge, FilterBar, FilterField, inputCls, HEAT_BG
 import { PieChart } from "@/components/pie-chart";
 import { departmentDay } from "@/lib/chief";
 import { fmtDate, fmtDateTime, fmtQty, pickDate } from "@/lib/format";
+import { ExportButtons } from "@/components/export-buttons";
 
 const GREEN = "#16a34a", RED = "#dc2626", AMBER = "#f59e0b", ORANGE = "#ea580c", BLUE = "#2563eb", GREY = "#94a3b8";
 const th = "border border-slate-300 bg-slate-100 px-2 py-1.5 text-left text-xs font-semibold text-slate-700 whitespace-nowrap";
@@ -38,7 +39,8 @@ export default async function ChiefDashboard({ searchParams }: PageProps<"/chief
 
   return (
     <div className="space-y-6">
-      <PageHeader title="Chief MRP Dashboard" subtitle={`Material Control department overview · ${fmtDate(date)} · plants HVF1 and HVF2`} />
+      <PageHeader title="Chief MRP Dashboard" subtitle={`Material Control department overview · ${fmtDate(date)} · plants HVF1 and HVF2`}
+        actions={<ExportButtons pdfHref={`/chief/pdf?kind=dashboard&date=${date}`} pdfLabel="Download PDF" />} />
       <FilterBar><FilterField label="Date"><input type="date" name="date" defaultValue={date} max={today} className={inputCls} /></FilterField></FilterBar>
       <div data-chief-kpis className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
         <Kpi label="Total MRPs" value={t.mrps} href="/chief/mrp-reports" />
@@ -65,7 +67,7 @@ export default async function ChiefDashboard({ searchParams }: PageProps<"/chief
           <PieChart title="Checklist timing" slices={[
             { label: "On time (by 10:00)", value: t.ck.ON_TIME, color: GREEN },
             { label: "In grace (10:01–10:30)", value: t.ck.GRACE, color: AMBER },
-            { label: "After 10:31", value: t.ck.AFTER, color: ORANGE },
+            { label: "After grace time", value: t.ck.AFTER, color: ORANGE },
             { label: "Not submitted", value: t.ck.NOT, color: RED },
           ]} />
         </Card>

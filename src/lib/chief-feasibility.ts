@@ -42,3 +42,50 @@ export async function consolidatedFeasibility(changeCode: string) {
     totals: { parts: all.length, short: all.reduce((a, p) => a + p.shortTotal, 0), produce: all.reduce((a, p) => a + p.produceTotal, 0) },
   };
 }
+
+type MrpParts = { m: { mrp_id: string; mrp_code: string; mrp_name: string }; parts: PartFeasibility[] };
+
+function summarise(perMrp: MrpParts[]) {
+  const rows = perMrp.map(({ m, parts }) => {
+    const count = (r: Result) => parts.filter((p) => p.result === r).length;
+    return {
+      code: m.mrp_code, name: m.mrp_name, parts: parts.length,
+      feasible: count("FEASIBLE"), monitoring: count("FEASIBLE_WITH_MONITORING"), replenish: count("FEASIBLE_AFTER_REPLENISHMENT"), notFeasible: count("NOT_FEASIBLE"),
+      short: parts.reduce((a, p) => a + p.shortTotal, 0), produce: parts.reduce((a, p) => a + p.produceTotal, 0),
+      firstShort: parts.map((p) => p.firstShort).filter(Boolean).sort()[0] ?? null,
+      result: parts.length ? worst(parts.map((p) => p.result)) : null,
+    };
+  });
+  const all = perMrp.flatMap(({ m, parts }) => parts.map((p) => ({ ...p, mrpCode: m.mrp_code })));
+  const action = all.filter((p) => p.result !== "FEASIBLE")
+    .sort((a, b) => RESULT_ORDER.indexOf(a.result) - RESULT_ORDER.indexOf(b.result) || (a.firstShort ?? "9").localeCompare(b.firstShort ?? "9") || b.shortTotal - a.shortTotal);
+  return { rows, action, affected: affectedPlan(all), overall: all.length ? worst(all.map((p) => p.result)) : null,
+    totals: { parts: all.length, short: all.reduce((a, p) => a + p.shortTotal, 0), produce: all.reduce((a, p) => a + p.produceTotal, 0) } };
+}
+
+/**
+ * The plan change files the MRPs uploaded and checked in their portal (latest file per MRP, last 30 days),
+ * checked again now for that MRP's vendors and put together for the Chief MRP.
+ */
+export async function mrpCheckFeasibility() {
+  const date = businessToday();
+  const mrps = await prisma.mrp.findMany({ where: { is_active: true }, orderBy: { mrp_code: "asc" } });
+  const batches = await prisma.$queryRaw<{ import_batch_id: string; uploaded_by: string; file_name: string; imported_at: Date }[]>`
+    SELECT DISTINCT ON (uploaded_by) import_batch_id, uploaded_by, file_name, imported_at FROM integration.import_batch
+    WHERE status = 'COMPLETED' AND metadata->>'mode' = 'CHECK' AND imported_at >= now() - interval '30 days'
+    ORDER BY uploaded_by, imported_at DESC`;
+  const byUser = new Map(batches.map((b) => [b.uploaded_by, b]));
+  const files: { code: string; name: string; fileName: string | null; uploadedAt: Date | null; reason: string | null; changedLines: number; plan: string | null }[] = [];
+  const perMrp: MrpParts[] = [];
+  for (const m of mrps) {
+    const b = m.user_id ? byUser.get(m.user_id) : undefined;
+    if (!b) { files.push({ code: m.mrp_code, name: m.mrp_name, fileName: null, uploadedAt: null, reason: null, changedLines: 0, plan: null }); continue; }
+    const sc = await resolveScenario(`check:${b.import_batch_id}`);
+    if (sc.kind !== "check") continue;
+    const ids = await assignedVendorIds(m.mrp_id, date);
+    const parts = (await checkFeasibility(ids, date, sc)).filter((p) => p.changedInWindow || p.changedLater > 0);
+    files.push({ code: m.mrp_code, name: m.mrp_name, fileName: b.file_name, uploadedAt: b.imported_at, reason: sc.reason, changedLines: sc.changed.length, plan: sc.label.replace(/^Uploaded file .*? against /, "").replace(/ \(not published\)$/, "") });
+    perMrp.push({ m, parts });
+  }
+  return { date, files, ...summarise(perMrp) };
+}

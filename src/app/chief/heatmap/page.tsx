@@ -3,7 +3,8 @@ import { requireRole } from "@/lib/dal";
 import { businessToday } from "@/lib/scope";
 import { PageHeader, Card, Kpi, FilterBar, FilterField, HeatBadge, Note, inputCls } from "@/components/ui";
 import { PlantSelect } from "@/components/plant-select";
-import { colourOf, heatCounts, HeatLegend, partHeatmap, PartHeatmapGrid, RISK_CATEGORIES, RISK_LABEL, riskValue, vendorHeatmap, VendorHeatmapGrid } from "@/components/screens/risk";
+import { ExportButtons } from "@/components/export-buttons";
+import { colourOf, HEAT_COLUMNS, heatCounts, HeatLegend, overallOf, partHeatmap, PartHeatmapGrid, RISK_LABEL, riskValue, vendorHeatmap, VendorHeatmapGrid } from "@/components/screens/risk";
 import { departmentDay } from "@/lib/chief";
 import { lastAssessedDay, partRisks } from "@/lib/chief-risks";
 import { plantCodes } from "@/lib/mrp-fg-coverage";
@@ -24,7 +25,7 @@ export default async function Page({ searchParams }: PageProps<"/chief/heatmap">
   const [dept, plants, assessed] = await Promise.all([departmentDay(date), plantCodes(), lastAssessedDay(date)]);
   const plant = sp.plant && plants.includes(sp.plant) ? sp.plant : undefined;
   const mrp = dept.mrps.find((m) => m.mrp_code === sp.mrp);
-  const category = RISK_CATEGORIES.find((c) => c === sp.category);
+  const category = HEAT_COLUMNS.find((c) => c === sp.category);
   const material = sp.material?.trim() || undefined;
   const vendorCode = sp.vendor?.trim().toUpperCase() || undefined;
   const vendors = dept.vendors.filter((v) => (!mrp || v.mrpCode === mrp.mrp_code) && (!plant || v.plants.includes(plant)) && (!vendorCode || v.vendorCode === vendorCode));
@@ -35,7 +36,7 @@ export default async function Page({ searchParams }: PageProps<"/chief/heatmap">
     ids.length ? vendorHeatmap(ids, aDate) : Promise.resolve([]),
     partRisks(ids, aDate, { plant, material, category, minSev: material ? 0 : 3 }),
   ]);
-  let rows = heat.map((r) => ({ ...r, mrp_code: mrpOf.get(r.vendor_id) ?? r.mrp_code }));
+  let rows = heat.map((r) => ({ ...r, mrp_code: mrpOf.get(r.vendor_id) ?? r.mrp_code, worst: overallOf(r) }));
   if (category) rows = rows.filter((r) => r.cells[category]).map((r) => ({ ...r, worst: r.cells[category]!.sev })).sort((a, b) => (b.worst ?? 0) - (a.worst ?? 0));
   if (material) { const hit = new Set(parts.map((p) => p.vendorId)); rows = rows.filter((r) => hit.has(r.vendor_id)); }
   const picked = sp.open ? rows.find((r) => r.vendor_code === sp.open) : undefined;
@@ -46,21 +47,22 @@ export default async function Page({ searchParams }: PageProps<"/chief/heatmap">
 
   return (
     <div className="space-y-4">
-      <PageHeader title="Consolidated Risk Heatmap" subtitle={`${mrp ? mrp.mrp_code : "All MRPs"}${plant ? ` · ${plant}` : ""} · ${fmtDate(date)}${category ? ` · ${RISK_LABEL[category]}` : ""}`} />
+      <PageHeader title="Consolidated Risk Heatmap" subtitle={`${mrp ? mrp.mrp_code : "All MRPs"}${plant ? ` · ${plant}` : ""} · ${fmtDate(date)}${category ? ` · ${RISK_LABEL[category]}` : ""}`}
+        actions={<ExportButtons pdfHref={`/chief/pdf${qs(base, { kind: "heatmap" })}`} pdfLabel="Download PDF" />} />
       <FilterBar>
         <FilterField label="Date"><input type="date" name="date" defaultValue={date} max={today} className={inputCls} /></FilterField>
         <FilterField label="Plant"><PlantSelect plants={plants} value={plant} /></FilterField>
         <FilterField label="MRP"><select name="mrp" defaultValue={mrp?.mrp_code ?? ""} className={inputCls}><option value="">All MRPs</option>{dept.mrps.map((m) => <option key={m.mrp_id} value={m.mrp_code}>{m.mrp_code} · {m.mrp_name}</option>)}</select></FilterField>
         <FilterField label="Vendor code"><input name="vendor" defaultValue={vendorCode ?? ""} placeholder="e.g. V005" className={`${inputCls} w-24`} /></FilterField>
         <FilterField label="Material"><input name="material" defaultValue={material ?? ""} placeholder="number or name" className={`${inputCls} w-36`} /></FilterField>
-        <FilterField label="Risk category"><select name="category" defaultValue={category ?? ""} className={inputCls}><option value="">All categories</option>{RISK_CATEGORIES.map((k) => <option key={k} value={k}>{RISK_LABEL[k]}</option>)}</select></FilterField>
+        <FilterField label="Risk category"><select name="category" defaultValue={category ?? ""} className={inputCls}><option value="">All categories</option>{HEAT_COLUMNS.map((k) => <option key={k} value={k}>{RISK_LABEL[k]}</option>)}</select></FilterField>
       </FilterBar>
-      {assessed && assessed !== date && <Note>The risk assessment for {fmtDate(date)} has not run yet, so the heatmap shows the latest assessment from {fmtDate(assessed)}. Live coverage for {fmtDate(date)} is on the Consolidated MRP Reports page.</Note>}
+      {assessed && assessed !== date && <Note>The risk assessment for {fmtDate(date)} has not run yet, so the heatmap shows the latest assessment from {fmtDate(assessed)}. Live coverage for {fmtDate(date)} is on the Consolidated MRP &amp; FG Coverage Report page.</Note>}
       {!assessed && <Note>No risk assessment in the 7 days up to {fmtDate(date)}.</Note>}
       <div data-heat-kpis className="grid gap-4 sm:grid-cols-5">
         <Kpi label="Critical" value={<span className="text-red-600">{c.RED}</span>} hint="vendors" /><Kpi label="Potential shortage" value={<span className="text-orange-500">{c.ORANGE}</span>} hint="vendors" /><Kpi label="Watch" value={<span className="text-amber-500">{c.YELLOW}</span>} hint="vendors" /><Kpi label="OK" value={<span className="text-emerald-600">{c.GREEN}</span>} hint="vendors" /><Kpi label="Data missing / pending" value={<span className="text-slate-400">{c.GREY}</span>} hint="vendors" />
       </div>
-      <Card title={`Vendors (${rows.length}, worst part per category)`} actions={<HeatLegend />}>
+      <Card title={`Vendor risk summary (${rows.length} vendors): parts at risk, lowest cover in brackets`} actions={<HeatLegend />}>
         <div data-heat-vendors><VendorHeatmapGrid rows={rows} hrefFor={(r) => "/chief/heatmap" + qs(base, { open: r.vendor_code })} /></div>
       </Card>
       {picked && pickedParts && (

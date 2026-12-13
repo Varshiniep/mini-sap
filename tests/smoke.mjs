@@ -213,7 +213,7 @@ for (const id of ["MRP002", "MRP003"]) {
   await login(page, "CHIEF01");
   await page.goto(`${BASE}/chief`);
   ok(await page.locator("[data-chief-kpis] > *").count() === 10, "Chief dashboard shows the 10 KPIs");
-  for (const kind of ["management", "consolidated", "mrp-daily&mrp=MRP001", "plan-change&change=PCR-2026-12-001", "vendor-analysis&days=30", "mrp-analytics&mrp=MRP001&days=14", "fg-coverage"]) {
+  for (const kind of ["management", "consolidated", "mrp-daily&mrp=MRP001", "plan-change&change=PCR-2026-12-001", "vendor-analysis&days=30", "mrp-analytics&mrp=MRP001&days=14", "fg-coverage", "dashboard", "mrp-list", "checklist", "heatmap", "analytics"]) {
     const r = await ctx.request.get(`${BASE}/chief/pdf?kind=${kind}`);
     const body = await r.body();
     ok(r.status() === 200 && body.subarray(0, 5).toString() === "%PDF-", `Chief ${kind.split("&")[0]} report downloads as a PDF`);
@@ -249,9 +249,21 @@ for (const id of ["MRP002", "MRP003"]) {
   const mg = await page.request.get(`${BASE}/chief/export?kind=management&date=2026-12-11`);
   ok(mg.ok() && (await mg.text()).includes("L Conclusion"), "management report downloads as Excel (CSV)");
   await page.goto(`${BASE}/chief/fg-coverage`);
+  await page.waitForURL(/\/chief\/consolidated/);
+  ok(await page.locator("[data-dept-overview]").count() === 1 && await page.locator("[data-mrp-compare]").count() === 1, "the FG coverage report opens inside the consolidated MRP report");
   ok(await page.locator("[data-fgc-kpis]").count() === 1 && await page.locator("[data-fgc-mrp] tbody tr").count() > 1 && await page.locator("[data-fgc-matrix] tbody tr").count() > 5, "consolidated FG coverage report shows KPIs, MRP-wise status and the coverage matrix");
   await page.goto(`${BASE}/chief/vendor-analysis`);
   ok(await page.getByText(/worst first/i).count() === 0 && await page.locator("[data-vendor-observations] li").count() > 0, "vendor analysis is descriptive, with no ranking");
+  for (const u of ["/chief", "/chief/mrp-reports", "/chief/consolidated", "/chief/checklist-alerts", "/chief/heatmap", "/chief/plan-changes", "/chief/power-bi", "/chief/management-reports", "/chief/vendor-analysis"]) {
+    await page.goto(`${BASE}${u}`);
+    ok(await page.locator('[data-export] a[href^="/chief/pdf"]').count() > 0, `${u} has a Download PDF button`);
+  }
+  await page.goto(`${BASE}/chief/mrp-reports`);
+  ok(await page.locator("[data-mrp-row]").count() > 1 && await page.locator("[data-mrp-counts]").count() === await page.locator("[data-mrp-row]").count() && await page.locator("[data-mrp-analytics-links] [data-pie]").count() > 1, "Individual MRP Reports lists every MRP with vendor and part counts and a pie");
+  await page.goto(`${BASE}/chief/heatmap`);
+  const hh = (await page.locator("[data-heat-vendors] thead th").allInnerTexts()).map((h) => h.trim().toLowerCase());
+  ok(hh[hh.length - 1] === "overall" && hh[hh.length - 2] === "checklist" && hh.some((h) => /l2 sub-parts/.test(h)) && !hh.some((h) => /stock-out|rolling plan/.test(h)), "heatmap columns: FG coverage, critical hours, L2, KD, checklist, then overall");
+  ok(/^\d+( \((D\+\d+|\d+h|\d+%)\))?$/.test((await page.locator("[data-heat-vendors] tbody tr").first().locator("td").nth(2).innerText()).trim()), "heatmap cells show the count with D+N in brackets");
   await page.goto(`${BASE}/chief/mrp-reports`);
   await page.locator("[data-mrp-analytics-links] a").first().click();
   await page.waitForURL(/\/chief\/mrp-reports\/analytics/);

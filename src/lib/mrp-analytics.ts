@@ -206,9 +206,13 @@ export async function consolidatedCoverage(date: string, mrpCode?: string, vendo
   const snap = await coverageSnapshot([...mrpOf.keys()], date);
   const vendors = snap.vendors.filter((v) => v.parts > 0 && (!vendorCode || v.vendorCode === vendorCode)).map((v) => ({ ...v, mrpCode: mrpOf.get(v.vendorId)!.code, mrpName: mrpOf.get(v.vendorId)!.name }));
   const kdOnly = snap.vendors.filter((v) => v.parts === 0 && (!vendorCode || v.vendorCode === vendorCode)).length;
-  const byMrp = shown.map((m) => {
+  const byMrp = perMrp.map(({ m, ids }) => {
     const vs = vendors.filter((v) => v.mrpCode === m.mrp_code);
-    return { code: m.mrp_code, name: m.mrp_name, vendors: vs.length, updated: vs.filter((v) => v.updated).length, lowest: BUCKETS.map((_, i) => vs.filter((v) => v.lowest === i).length) };
+    const parts = vs.reduce((a, v) => a + v.parts, 0), partsUpdated = vs.reduce((a, v) => a + v.partsUpdated, 0);
+    return {
+      code: m.mrp_code, name: m.mrp_name, assigned: ids.length, kdOnly: ids.length - vs.length, vendors: vs.length, updated: vs.filter((v) => v.updated).length,
+      parts, partsUpdated, lowest: BUCKETS.map((_, i) => vs.filter((v) => v.lowest === i).length),
+    };
   });
   const totals = {
     vendors: vendors.length, updated: vendors.filter((v) => v.updated).length, kdOnly,

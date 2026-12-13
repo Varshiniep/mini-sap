@@ -53,7 +53,7 @@ export default async function Page({ searchParams }: PageProps<"/mrp/followups">
   const working = Number(planToday[0]?.n ?? 0) > 0;
   const critical = fuVendors.flatMap((v) => {
     const why: { issue: string; text: string }[] = [];
-    if (LATE.includes(v.checklist)) why.push({ issue: "CHECKLIST", text: v.checklist === "MISSED" ? "Checklist not submitted" : "Checklist submitted after 10:31" });
+    if (LATE.includes(v.checklist)) why.push({ issue: "CHECKLIST", text: v.checklist === "MISSED" ? "Checklist not submitted" : "Checklist submitted after grace time" });
     if (working && !v.fgUpdated) why.push({ issue: "DATA_PENDING", text: "FG stock not updated" });
     if (v.fgDays !== null && v.fgDays < LP_MIN_DAYS) why.push({ issue: "COVERAGE", text: `FG coverage D+${v.fgDays}` });
     if (v.hasKd && v.kdDays !== null && v.kdDays < KD_MIN_DAYS) why.push({ issue: "KD", text: `KD coverage ${v.kdDays} days` });

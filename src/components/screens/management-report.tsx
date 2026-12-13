@@ -28,7 +28,7 @@ function Table({ head, rows }: { head: string[]; rows: ReactNode[][] }) {
 
 const B_LABEL: Record<string, string> = {
   vendors: "Vendors", parts: "Allocated parts", fgUpdated: "FG updated", fgPending: "FG pending", red: "Vendors below D+2", orange: "Vendors at D+2", green: "Vendors above D+2",
-  notReported: "FG not reported", kdRed: "KD below 35 days", onTime: "Checklist on time", grace: "In grace", after: "After 10:31", notSubmitted: "Checklist not submitted",
+  notReported: "FG not reported", kdRed: "KD below 35 days", onTime: "Checklist on time", grace: "In grace", after: "After grace time", notSubmitted: "Checklist not submitted",
   stage1: "10:01 alerts", stage2: "10:31 escalations", followupsOpen: "Open follow-ups", reportsIn: "MRP reports submitted", reportsReviewed: "MRP reports reviewed",
 };
 

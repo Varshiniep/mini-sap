@@ -10,7 +10,7 @@ import { fmtDate } from "@/lib/format";
 /** A plain-language description of one vendor's period. Counts only: no score and no rank. */
 function describe(r: PerfRow, t: CoverageTrend | undefined) {
   const parts = [`Checklist on time on ${r.on_time} of ${r.days} days`];
-  if (r.in_grace || r.after_grace) parts.push(`late on ${r.in_grace + r.after_grace} (${r.in_grace} in grace, ${r.after_grace} after 10:31)`);
+  if (r.in_grace || r.after_grace) parts.push(`late on ${r.in_grace + r.after_grace} (${r.in_grace} in grace, ${r.after_grace} after grace time)`);
   if (r.missed) parts.push(`not submitted on ${r.missed}`);
   const s = [parts.join(", ") + "."];
   if (r.stage1 || r.stage2) s.push(`${r.stage1} alerts at 10:01 and ${r.stage2} escalations at 10:31.`);

@@ -7,7 +7,8 @@ import { fmtDate, fmtDateTime, fmtQty } from "@/lib/format";
 import { reviewFeasibility } from "../actions";
 import { ReviewForm } from "../review-form";
 import { ExportButtons } from "@/components/export-buttons";
-import { consolidatedFeasibility } from "@/lib/chief-feasibility";
+import { consolidatedFeasibility, mrpCheckFeasibility } from "@/lib/chief-feasibility";
+import { ConsolidatedFeasibility } from "./consolidated";
 import { RESULT_LABEL } from "@/lib/plan-feasibility";
 
 const RESULT_TONE: Record<string, string> = { FEASIBLE: "green", FEASIBLE_WITH_MONITORING: "yellow", FEASIBLE_AFTER_REPLENISHMENT: "orange", NOT_FEASIBLE: "red" };
@@ -66,13 +67,22 @@ export default async function Page({ searchParams }: PageProps<"/chief/plan-chan
   const notInvestigated = uniq(lines.filter((l) => !investigated.has(l.allocation_id)).map((l) => l.allocation_id)).length;
   const origV = c.production_plan_version_plan_change_request_original_version_idToproduction_plan_version;
   const revV = c.production_plan_version_plan_change_request_revised_version_idToproduction_plan_version;
-  const cf = await consolidatedFeasibility(c.change_code);
-  const dayLabel = (d: string | null) => (d && cf ? `${fmtDate(d)} (D+${Math.round((Date.parse(d) - Date.parse(cf.date)) / 86400000)})` : "-");
+  const [cf, mc] = await Promise.all([consolidatedFeasibility(c.change_code), mrpCheckFeasibility()]);
 
   return (
     <div className="space-y-4">
       <PageHeader title="Production Plan Feasibility" subtitle="Revised plans, what changed, and whether every MRP can meet them."
         actions={<ExportButtons pdfHref={`/chief/pdf?kind=plan-change&change=${encodeURIComponent(c.change_code)}`} pdfLabel="Download PDF" />} />
+      <Card title={<span data-mrp-checks>Plan change files checked by the MRPs (consolidated){mc.overall && <> <Badge tone={RESULT_TONE[mc.overall]}>{RESULT_LABEL[mc.overall]}</Badge></>}</span>}>
+        <p className="mb-3 text-sm text-slate-600">Each MRP uploads a plan change file in their portal and checks it for their vendors. The latest file of each MRP (last 30 days) is checked again here for D+0 to D+5 from {fmtDate(mc.date)} and put together.</p>
+        <ConsolidatedFeasibility date={mc.date} rows={mc.rows} affected={mc.affected} action={mc.action} extra={(code) => {
+          const f = mc.files.find((x) => x.code === code);
+          return f?.fileName ? <span><span className="font-medium">{f.fileName}</span><div className="text-[11px] text-slate-500">{f.uploadedAt ? fmtDateTime(f.uploadedAt) : ""} · {f.changedLines} changed lines · {f.plan}{f.reason ? ` · ${f.reason}` : ""}</div></span> : <span className="text-xs text-slate-400">no file uploaded</span>;
+        }} />
+        {mc.files.some((f) => !f.fileName) && <p className="mt-2 text-xs text-slate-500">No plan change file from {mc.files.filter((f) => !f.fileName).map((f) => f.code).join(", ")} in the last 30 days.</p>}
+      </Card>
+
+      <h2 className="pt-2 text-base font-semibold text-slate-800">Published plan changes</h2>
       <FilterBar>
         <FilterField label="Plan change">
           <select name="change" defaultValue={c.change_code} className={inputCls}>
@@ -101,58 +111,8 @@ export default async function Page({ searchParams }: PageProps<"/chief/plan-chan
       </div>
 
       {cf && (
-        <Card title={<span data-consolidated-feasibility>Consolidated feasibility, all MRPs (D+0 to D+5 from {fmtDate(cf.date)}) {cf.overall && <Badge tone={RESULT_TONE[cf.overall]}>{RESULT_LABEL[cf.overall]}</Badge>}</span>}>
-          <div className="overflow-x-auto">
-            <table className="w-full border-collapse">
-              <thead><tr>{["MRP", "Changed parts", "Feasible", "With monitoring", "After replenishment", "Not feasible", "First shortage", "Shortage qty", "To produce (D+3 on)", "Result", "MRP check sent"].map((h) => <th key={h} className={th}>{h}</th>)}</tr></thead>
-              <tbody>
-                {cf.rows.map((r) => (
-                  <tr key={r.code}>
-                    <td className={td}><span className="font-medium">{r.code}</span> {r.name}</td>
-                    <td className={`${td} text-right`}>{r.parts}</td>
-                    <td className={`${td} text-right`}>{r.feasible}</td>
-                    <td className={`${td} text-right`}>{r.monitoring || ""}</td>
-                    <td className={`${td} text-right`}>{r.replenish ? <span className="font-semibold text-orange-600">{r.replenish}</span> : ""}</td>
-                    <td className={`${td} text-right`}>{r.notFeasible ? <span className="font-semibold text-red-700">{r.notFeasible}</span> : ""}</td>
-                    <td className={`${td} whitespace-nowrap`}>{dayLabel(r.firstShort)}</td>
-                    <td className={`${td} text-right ${r.short ? "font-semibold text-red-700" : ""}`}>{r.short ? fmtQty(r.short) : ""}</td>
-                    <td className={`${td} text-right`}>{r.produce ? fmtQty(r.produce) : ""}</td>
-                    <td className={td}>{r.result ? <Badge tone={RESULT_TONE[r.result]}>{RESULT_LABEL[r.result]}</Badge> : <span className="text-xs text-slate-400">no changed parts</span>}</td>
-                    <td className={`${td} whitespace-nowrap text-xs`}>{r.sentAt ? fmtDateTime(r.sentAt) : <span className="text-slate-400">not yet</span>}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-          <div className="mt-4 grid gap-4 lg:grid-cols-2">
-            <div>
-              <div className="mb-1 text-xs font-semibold uppercase text-slate-500">Where and when the shortage comes ({cf.affected.length})</div>
-              {cf.affected.length === 0 ? <p className="text-sm text-slate-500">No shortage in D+0 to D+5.</p> : (
-                <div className="max-h-80 overflow-auto"><table className="w-full border-collapse">
-                  <thead className="sticky top-0"><tr>{["Date", "Plant / shop", "Parts", "Shortage", "Vendors"].map((h) => <th key={h} className={th}>{h}</th>)}</tr></thead>
-                  <tbody>{cf.affected.map((a) => (
-                    <tr key={`${a.date}|${a.plant}|${a.shop}`}><td className={`${td} whitespace-nowrap`}>{dayLabel(a.date)}</td><td className={td}>{a.plant} {a.shop}</td><td className={`${td} text-right`}>{a.parts}</td>
-                      <td className={`${td} text-right font-semibold text-red-700`}>{fmtQty(a.short)}</td><td className={td}>{a.vendors.join(", ")}</td></tr>
-                  ))}</tbody>
-                </table></div>
-              )}
-            </div>
-            <div>
-              <div className="mb-1 text-xs font-semibold uppercase text-slate-500">What has to change, and by when ({cf.action.length} parts)</div>
-              {cf.action.length === 0 ? <p className="text-sm text-slate-500">Every changed part can be met; follow the parts marked for monitoring.</p> : (
-                <ul className="max-h-80 space-y-2 overflow-auto text-sm">
-                  {cf.action.slice(0, 40).map((p) => (
-                    <li key={p.allocationId} className="rounded border border-slate-200 p-2">
-                      <div className="flex flex-wrap items-center gap-2"><Badge tone={RESULT_TONE[p.result]}>{RESULT_LABEL[p.result]}</Badge>
-                        <span className="font-medium">{p.mrpCode} · {p.vendorCode}</span><span><span className="font-mono text-xs">{p.materialNumber}</span> {p.materialName}</span>
-                        <span className="text-xs text-slate-500">{p.plantCode} {p.shopName}{p.firstShort ? ` · short from ${dayLabel(p.firstShort)}` : ""}{p.shortTotal ? ` · ${fmtQty(p.shortTotal)} short` : ""}</span></div>
-                      <ul className="mt-1 list-disc pl-5 text-xs text-slate-600">{p.reasons.slice(0, 3).map((x, i) => <li key={i}>{x}</li>)}</ul>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </div>
-          </div>
+        <Card title={<span data-consolidated-feasibility>Plan change {c.change_code}: feasibility across all MRPs (D+0 to D+5 from {fmtDate(cf.date)}) {cf.overall && <Badge tone={RESULT_TONE[cf.overall]}>{RESULT_LABEL[cf.overall]}</Badge>}</span>}>
+          <ConsolidatedFeasibility date={cf.date} rows={cf.rows} affected={cf.affected} action={cf.action} />
         </Card>
       )}
 

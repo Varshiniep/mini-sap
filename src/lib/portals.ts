@@ -59,8 +59,7 @@ export const PORTALS: Record<PortalRole, Portal> = {
     nav: [
       { label: "Dashboard", slug: "", phase: 7, ready: true },
       { label: "Individual MRP Reports", slug: "mrp-reports", phase: 7, ready: true },
-      { label: "Consolidated MRP Reports", slug: "consolidated", phase: 7, ready: true },
-      { label: "Consolidated FG Coverage Report", slug: "fg-coverage", phase: 7, ready: true },
+      { label: "Consolidated MRP & FG Coverage Report", slug: "consolidated", phase: 7, ready: true },
       { label: "15-Parameter Checklist Alerts", slug: "checklist-alerts", phase: 7, ready: true },
       { label: "Consolidated Risk Heatmap", slug: "heatmap", phase: 7, ready: true },
       { label: "Production Plan Feasibility", slug: "plan-changes", phase: 7, ready: true },

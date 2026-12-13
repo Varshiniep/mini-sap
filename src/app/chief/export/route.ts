@@ -32,7 +32,7 @@ export async function GET(req: Request) {
   const vendors = dept.vendors.filter((v) => (!mrp || v.mrpCode === mrp) && (!plant || v.plants.includes(plant)) && (!vendor || v.vendorCode === vendor));
   let body: string;
   if (kind === "mrps") {
-    body = csv(["MRP", "MRP Name", "Vendors", "FG Updated", "FG Pending", "Red", "Orange", "Green", "Not Reported", "KD Red", "Checklist On Time", "In Grace", "After 10:31", "Not Submitted", "10:01 Alerts", "10:31 Escalations", "Open Follow-ups", "Daily Report", "Report Status"],
+    body = csv(["MRP", "MRP Name", "Vendors", "FG Updated", "FG Pending", "Red", "Orange", "Green", "Not Reported", "KD Red", "Checklist On Time", "In Grace", "After grace time", "Not Submitted", "10:01 Alerts", "10:31 Escalations", "Open Follow-ups", "Daily Report", "Report Status"],
       dept.byMrp.filter((m) => !mrp || m.mrpCode === mrp).map((m) => [m.mrpCode, m.mrpName, m.vendors, m.fgUpdated, m.fgPending, m.red, m.orange, m.green, m.notReported, m.kdRed, m.ck.ON_TIME, m.ck.GRACE, m.ck.AFTER, m.ck.NOT, m.stage1, m.stage2, m.followupsOpen, m.report?.code ?? "", m.report?.status ?? "NOT SUBMITTED"]));
   } else if (kind === "risks") {
     const risks = await materialRisks(vendors, date);
