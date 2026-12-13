@@ -36,3 +36,19 @@ export async function canSeeVendor(s: SessionPayload, vendorId: string) {
   const ids = await visibleVendorIds(s);
   return ids === null || ids.includes(vendorId);
 }
+
+/**
+ * Vendors this session may see, as rows for a filter, plus the IDs after an optional
+ * ?vendor=CODE filter. A code outside the session's scope gives no vendors (never widens).
+ */
+export async function scopedVendors(s: SessionPayload, vendorCode?: string | string[]) {
+  const ids = await visibleVendorIds(s);
+  const vendors = await prisma.vendor.findMany({
+    where: { account_status: "ACTIVE", ...(ids ? { vendor_id: { in: ids } } : {}) },
+    select: { vendor_id: true, vendor_code: true, vendor_name: true },
+    orderBy: { vendor_code: "asc" },
+  });
+  const code = Array.isArray(vendorCode) ? vendorCode[0] : vendorCode;
+  const picked = code ? vendors.filter((v) => v.vendor_code === code) : vendors;
+  return { vendors, ids: picked.map((v) => v.vendor_id), code: code && picked.length ? code : undefined };
+}

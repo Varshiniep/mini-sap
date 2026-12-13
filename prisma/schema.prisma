@@ -198,6 +198,10 @@ model checklist_parameter {
   participates_in_escalation Boolean              @default(true)
   validation_config          Json?
   response_options           Json?
+  category                   String?              @db.VarChar(40)
+  factor_label               String?              @db.VarChar(60)
+  unit                       String?              @db.VarChar(20)
+  norm_rule                  Json?
   checklist_template         checklist_template   @relation(fields: [checklist_template_id], references: [checklist_template_id], onDelete: NoAction, onUpdate: NoAction)
   checklist_response         checklist_response[]
 
@@ -219,6 +223,7 @@ model checklist_response {
   response_date          DateTime?           @db.Date
   is_answered            Boolean?            @default(dbgenerated("((response_bool IS NOT NULL) OR (response_number IS NOT NULL) OR (response_text IS NOT NULL) OR (response_date IS NOT NULL))"))
   remarks                String?             @db.VarChar(1000)
+  response_plan_number   Decimal?            @db.Decimal(18, 3)
   checklist_parameter    checklist_parameter @relation(fields: [checklist_parameter_id], references: [checklist_parameter_id], onDelete: NoAction, onUpdate: NoAction)
   vendor_submission      vendor_submission   @relation(fields: [submission_id, vendor_id, module_code], references: [submission_id, vendor_id, module_code], onDelete: NoAction, onUpdate: NoAction, map: "fk_resp_sub")
 
@@ -294,6 +299,8 @@ model escalation_event {
   suppressed_reason          String?                 @db.VarChar(300)
   missing_items              Json?
   vendor_daily_compliance_id String                  @db.Uuid
+  resolved_at                DateTime?               @db.Timestamptz(6)
+  resolution                 String?                 @db.VarChar(30)
   compliance_instance        compliance_instance?    @relation(fields: [compliance_instance_id], references: [compliance_instance_id], onDelete: NoAction, onUpdate: NoAction)
   vendor_daily_compliance    vendor_daily_compliance @relation(fields: [vendor_daily_compliance_id], references: [vendor_daily_compliance_id], onDelete: NoAction, onUpdate: NoAction)
   escalation_recipient       escalation_recipient[]
@@ -314,6 +321,8 @@ model escalation_policy {
   stage2_time             DateTime                  @db.Time(6)
   stage1_recipient_roles  String[]                  @db.VarChar(20)
   stage2_recipient_roles  String[]                  @db.VarChar(20)
+  email_recipient_roles   String[]                  @default(["VENDOR"]) @db.VarChar(20)
+  portal_recipient_roles  String[]                  @default(["MRP", "CHIEF_MRP"]) @db.VarChar(20)
   business_timezone       String                    @default("Asia/Kolkata") @db.VarChar(40)
   effective_from          DateTime                  @db.Date
   effective_to            DateTime?                 @db.Date
@@ -335,6 +344,7 @@ model escalation_recipient {
   delivery_status         String           @default("PENDING") @db.VarChar(20)
   sent_at                 DateTime?        @db.Timestamptz(6)
   error_message           String?          @db.VarChar(500)
+  message_subject         String?          @db.VarChar(200)
   escalation_event        escalation_event @relation(fields: [escalation_event_id], references: [escalation_event_id], onDelete: NoAction, onUpdate: NoAction)
   app_user                app_user?        @relation(fields: [recipient_user_id], references: [user_id], onDelete: NoAction, onUpdate: NoAction)
 
@@ -353,6 +363,8 @@ model notification {
   escalation_event_id String?           @db.Uuid
   created_at          DateTime          @default(now()) @db.Timestamptz(6)
   read_at             DateTime?         @db.Timestamptz(6)
+  alert_status        String            @default("OPEN") @db.VarChar(20)
+  resolved_at         DateTime?         @db.Timestamptz(6)
   escalation_event    escalation_event? @relation(fields: [escalation_event_id], references: [escalation_event_id], onDelete: NoAction, onUpdate: NoAction)
   app_user            app_user          @relation(fields: [user_id], references: [user_id], onDelete: NoAction, onUpdate: NoAction)
 
@@ -376,6 +388,7 @@ model update_requirement {
   display_name               String?               @db.VarChar(80)
   is_mandatory_daily         Boolean               @default(true)
   applicability_rule         String                @default("ALWAYS") @db.VarChar(30)
+  triggers_escalation        Boolean               @default(false)
   compliance_instance        compliance_instance[]
 
   @@unique([requirement_code, effective_from], map: "uq_update_req")
@@ -399,6 +412,8 @@ model vendor_daily_compliance {
   completed_at               DateTime?             @db.Timestamptz(6)
   status                     String                @db.VarChar(30)
   evaluated_at               DateTime              @db.Timestamptz(6)
+  checklist_status           String?               @db.VarChar(30)
+  checklist_completed_at     DateTime?             @db.Timestamptz(6)
   compliance_instance        compliance_instance[]
   escalation_event           escalation_event[]
   escalation_policy          escalation_policy     @relation(fields: [policy_id], references: [policy_id], onDelete: NoAction, onUpdate: NoAction)

@@ -13,6 +13,7 @@
     "db:demo-passwords": "tsx scripts/set-demo-passwords.ts",
     "postinstall": "prisma generate",
     "db:load": "bash scripts/load-db.sh",
+    "db:mock-4h": "node scripts/mock-4h-plan.mjs",
     "test:smoke": "node tests/smoke.mjs",
     "job:checklist": "node scripts/run-checklist-job.mjs"
   },

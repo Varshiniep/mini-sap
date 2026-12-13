@@ -33,3 +33,13 @@ export function qs(base: Record<string, string | undefined>, patch: Record<strin
   const s = p.toString();
   return s ? `?${s}` : "";
 }
+
+/** A yyyy-mm-dd from the query string, or the fallback (today). */
+export function pickDate(v: string | string[] | undefined, fallback: string) {
+  const s = Array.isArray(v) ? v[0] : v;
+  return s && /^\d{4}-\d{2}-\d{2}$/.test(s) && !Number.isNaN(Date.parse(s)) ? s : fallback;
+}
+
+export function addDays(iso: string, n: number) {
+  return new Date(Date.parse(iso) + n * 86400000).toISOString().slice(0, 10);
+}
