@@ -157,7 +157,7 @@ export async function vendorCoverageDetail(vendorIds: string | string[], date: s
       WHERE d.allocation_id = a.allocation_id AND s.reporting_date = ${date}::date AND s.status IN ('SUBMITTED','VALIDATED')
       ORDER BY s.version_no DESC LIMIT 1) det ON TRUE
     LEFT JOIN LATERAL (
-      -- D+0..D+4 are the plan's working days from the date (Sundays and holidays have no plan line)
+      -- D+0..D+4 are the next plan days from the date (HMI plans every day)
       SELECT (array_agg(q ORDER BY dt))[1] AS p0, (array_agg(q ORDER BY dt))[2] AS p1, (array_agg(q ORDER BY dt))[3] AS p2,
              (array_agg(q ORDER BY dt))[4] AS p3, (array_agg(q ORDER BY dt))[5] AS p4
       FROM (SELECT DISTINCT ON (l.requirement_date) l.requirement_date AS dt, l.requirement_qty AS q
@@ -187,7 +187,7 @@ export async function vendorCoverageDetail(vendorIds: string | string[], date: s
   });
 }
 
-/** The date itself if the production plan has a requirement that day, else the last plan day before it (skips Sundays and holidays). */
+/** The date itself if the production plan has a requirement that day, else the last plan day before it. */
 export async function lastWorkingDay(date: string): Promise<string> {
   const [r] = await prisma.$queryRaw<{ d: Date | null }[]>`
     SELECT max(l.requirement_date) AS d FROM planning.production_plan_line l

@@ -63,7 +63,7 @@ export async function coverageReportRows(vendorId: string, date: string): Promis
       JOIN vendor_ops.vendor_submission s ON s.submission_id = x.submission_id
       WHERE x.vendor_id = ${vendorId}::uuid AND s.status IN ('SUBMITTED','VALIDATED')
       GROUP BY 1`,
-    // D+0..D+4 are the plan's working days from the date (Sundays and holidays have no plan line).
+    // D+0..D+4 are the next plan days from the date (HMI plans every day).
     prisma.$queryRaw<{ allocation_id: string; k: number; q: unknown }[]>`
       SELECT allocation_id, (row_number() OVER (PARTITION BY allocation_id ORDER BY dt) - 1)::int AS k, q
       FROM (

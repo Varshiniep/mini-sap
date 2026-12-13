@@ -101,7 +101,7 @@ export function CoverageStatusReport({ rows, date, linkBase }: { rows: VendorCov
               <tr>{["Vendor Stock Type", "Vendor Updation Methodology", "Frequency", "HMI Checking System", "Stock Coverage Req. (Minimum)", "Remarks"].map((h) => <th key={h} className={th}>{h}</th>)}</tr>
             </thead>
             <tbody>
-              <tr><td className={td}>FG stocks</td><td className={td}>HMI portal</td><td className={td}>Daily</td><td className={td}>SAP</td><td className={td}>D+{LP_MIN_DAYS} days</td><td className={td}>Updated by 10:00 every working day</td></tr>
+              <tr><td className={td}>FG stocks</td><td className={td}>HMI portal</td><td className={td}>Daily</td><td className={td}>SAP</td><td className={td}>D+{LP_MIN_DAYS} days</td><td className={td}>Updated by 10:00 every day</td></tr>
               <tr><td className={td}>KD stocks</td><td className={td}>HMI portal</td><td className={td}>Weekly (Monday)</td><td className={td}>HMI portal</td><td className={td}>{KD_MIN_DAYS}–{KD_NORM_TOP} days</td><td className={td}>Only for vendors supplying KD parts</td></tr>
             </tbody>
           </table>

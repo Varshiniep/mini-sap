@@ -17,7 +17,7 @@ function draft(issue: string, v: FuVendor | undefined, day: string) {
   switch (issue) {
     case "CHECKLIST":
       return { subject: `Daily checklist for ${day} not submitted – ${v?.vendor_code ?? ""}`.trim(),
-        body: `The daily 15-point checklist for ${day} from ${name} has not been submitted. It is due by 10:00 IST every working day.\n- Submit the checklist in the HMI portal immediately, with a delay remark.\n- Confirm the reason for the delay and the action taken so it does not repeat.` };
+        body: `The daily 15-point checklist for ${day} from ${name} has not been submitted. It is due by 10:00 IST every day.\n- Submit the checklist in the HMI portal immediately, with a delay remark.\n- Confirm the reason for the delay and the action taken so it does not repeat.` };
     case "DATA_PENDING":
       return { subject: `FG stock details not updated for ${day} – ${v?.vendor_code ?? ""}`.trim(),
         body: `The FG Stock Details and FG Stock Coverage Report for ${day} have not been updated by ${name} in the HMI portal.\n- Update today's FG stock and coverage days immediately.\n- Without this update we cannot check your stock against the production plan.` };

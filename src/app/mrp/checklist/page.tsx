@@ -5,7 +5,6 @@ import { PageHeader, Card, Kpi, FilterBar, FilterField, VendorSelect, Badge, inp
 import { ChecklistHistory14, checklistHistory14, checklistResponses, ResponseTable } from "@/components/screens/checklist";
 import { fmtDate, pickDate, isoDate } from "@/lib/format";
 import { prisma } from "@/lib/db";
-import { lastWorkingDay } from "@/lib/mrp-fg-coverage";
 import { ChecklistTimer } from "./timer";
 
 type Bucket = "ON_TIME" | "GRACE" | "AFTER" | "NOT";
@@ -37,7 +36,7 @@ export default async function Page({ searchParams }: PageProps<"/mrp/checklist">
   const detail = code && ids[0] ? await checklistResponses(ids[0], date) : null;
 
   // Today's 10:00 / 10:01 / 10:31 times from the compliance policy, and the alert e-mail status per vendor.
-  const [policy, alerts, workDay] = await Promise.all([
+  const [policy, alerts] = await Promise.all([
     prisma.$queryRaw<{ due_at: Date; s1_at: Date; s2_at: Date }[]>`
       SELECT compliance.fn_business_ts(${date}::date, p.due_time, p.business_timezone) AS due_at,
              compliance.fn_business_ts(${date}::date, p.stage1_time, p.business_timezone) AS s1_at,
@@ -50,7 +49,6 @@ export default async function Page({ searchParams }: PageProps<"/mrp/checklist">
       JOIN compliance.escalation_recipient r ON r.escalation_event_id = e.escalation_event_id AND r.channel = 'EMAIL'
       WHERE d.reporting_date = ${date}::date AND d.vendor_id = ANY(${ids}::uuid[])
       ORDER BY d.vendor_id, e.stage DESC`,
-    date === today ? lastWorkingDay(today) : Promise.resolve(null),
   ]);
   const alertBy = new Map(alerts.map((a) => [a.vendor_id, a]));
   const ist = (t: Date) => t.toLocaleTimeString("en-GB", { timeZone: "Asia/Kolkata", hour: "2-digit", minute: "2-digit", hour12: false });
@@ -63,7 +61,7 @@ export default async function Page({ searchParams }: PageProps<"/mrp/checklist">
     return a.error_message?.startsWith("Not sent:") ? `${what}: submitted before e-mail` : `${what} e-mail failed`;
   };
   const p0 = policy[0];
-  const showTimer = date === today && workDay === today && p0;
+  const showTimer = date === today && p0;   // HMI works every day, Sundays included
   const alerted = status.filter((v) => v.bucket === "NOT" && alertBy.has(v.vendor_id));
 
   return (

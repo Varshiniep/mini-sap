@@ -131,13 +131,13 @@ for (const [id, paths] of Object.entries(ACCOUNTS)) {
   const noFg = await page.locator("[data-no-fg] [data-vendor]").count();
   ok(sdVendors.size + noFg === assigned, `vendor FG stock details covers every assigned vendor (${sdVendors.size} with FG, ${noFg} KD only)`);
   ok(await page.locator("[data-stock-details] th").count() === 14 + 11 + 3, "vendor FG stock details has the vendor portal columns (D+0..D+10)");
-  await page.goto(`${BASE}/mrp/coverage-status?date=2026-12-11&plant=HFV2`);
+  await page.goto(`${BASE}/mrp/coverage-status?date=2026-12-11&plant=HVF2`);
   const sdPlants = await page.locator("[data-stock-details] tbody tr td:nth-child(4)").allInnerTexts();
-  ok(sdPlants.length > 0 && sdPlants.every((t) => t.trim() === "HFV2"), "plant filter on vendor FG stock details shows only HFV2");
+  ok(sdPlants.length > 0 && sdPlants.every((t) => t.trim() === "HVF2"), "plant filter on vendor FG stock details shows only HVF2");
   for (const path of ["fg-monitoring", "coverage-status", "l2-monitoring", "kd-monitoring"]) {
     await page.goto(`${BASE}/mrp/${path}`);
     const opts = await page.locator("[data-plant-select] option").allInnerTexts();
-    ok(opts.includes("HFV1") && opts.includes("HFV2"), `${path} has a plant drop-down (${opts.join(", ")})`);
+    ok(opts.includes("HVF1") && opts.includes("HVF2"), `${path} has a plant drop-down (${opts.join(", ")})`);
   }
   await page.goto(`${BASE}/mrp/reports`);
   const notRep = await page.locator("[data-coverage-status] tbody td", { hasText: "Not reported" }).count();

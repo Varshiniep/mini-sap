@@ -14,7 +14,7 @@ export type L2MonitorRow = {
 
 /**
  * Every L2 line as the vendors entered it: the latest entry on or before the date (so a
- * Sunday or holiday shows the last working day), with mappings never entered left blank.
+ * day without an entry shows the last one), with mappings never entered left blank.
  */
 export async function l2MonitorRows(vendorIds: string[], date: string): Promise<L2MonitorRow[]> {
   if (!vendorIds.length) return [];

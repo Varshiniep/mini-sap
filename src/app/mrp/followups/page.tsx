@@ -49,7 +49,7 @@ export default async function Page({ searchParams }: PageProps<"/mrp/followups">
       checklist: ckBy.get(v.vendor_id) ?? "PENDING",
     };
   });
-  // Working day = the production plan has a requirement today (no plan on Sundays and holidays).
+  // Working day = the production plan has a requirement today (HMI plans every day).
   const working = Number(planToday[0]?.n ?? 0) > 0;
   const critical = fuVendors.flatMap((v) => {
     const why: { issue: string; text: string }[] = [];
@@ -72,7 +72,7 @@ export default async function Page({ searchParams }: PageProps<"/mrp/followups">
       </div>
       <Card title={`Critical vendors – ${fmtDate(today)}`}>
         {critical.length === 0 ? (
-          <div className="text-sm text-slate-500">{working ? "No vendor is in a critical situation right now." : "No daily updates are due today (Sunday or holiday)."}</div>
+          <div className="text-sm text-slate-500">{working ? "No vendor is in a critical situation right now." : "No production plan is loaded for today."}</div>
         ) : (
           <ul className="divide-y divide-slate-100 text-sm" data-critical-list>
             {critical.map(({ v, why }) => (

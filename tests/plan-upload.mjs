@@ -59,7 +59,7 @@ async function upload(file, reason = "") {
 let t = await upload(BAD_FILE);
 ok(/Nothing was published: 11 of 12 rows/.test(t), "file with errors: nothing published, 11 of 12 rows flagged");
 for (const want of ["Same date, plant, shop and material as row 2", "999999 is not in the material master", "Required Date is missing or not a date",
-  'Shop "Body Shop" is not a shop of plant HFV3', 'Shop "Paint Shop" is not a shop of plant HFV1', "cannot be negative", "outside the plan month 2027-01",
+  'Shop "Body Shop" is not a shop of plant HVF3', 'Shop "Paint Shop" is not a shop of plant HVF1', "cannot be negative", "outside the plan month 2027-01",
   "S.No is missing", "Part Description is missing", "S.No 1 is repeated", "4-Hour Plan 70 is more than the Requirement Qty 60"]) {
   ok(t.includes(want), `error listed: ${want}`);
 }
@@ -67,7 +67,7 @@ for (const want of ["Same date, plant, shop and material as row 2", "999999 is n
 t = await upload(PLAN_FILE);
 const first = /PLAN-2027-01 v1 is published/.test(t);
 ok(first || /PLAN-2027-01 already exists/.test(t), `mock plan upload: ${t.split("\n")[0]}`);
-if (first) ok(/10426 rows became 10452 plan lines and 62712 4-hour slot quantities/.test(t), "10,426 rows became 10,452 plan lines and 62,712 4-hour slot quantities (100251 split 60/40)");
+if (first) ok(/12431 rows became 12462 plan lines and 74772 4-hour slot quantities/.test(t), "12,431 rows (31 days) became 12,462 plan lines and 74,772 4-hour slot quantities (100251 split 60/40)");
 
 t = await upload(PLAN_FILE);
 ok(/already exists .*revision reason/.test(t), "same month again without a reason is refused");

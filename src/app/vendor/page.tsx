@@ -56,8 +56,8 @@ export default async function VendorDashboard() {
   const mine = subs.get(vendor.vendor_id) ?? new Map<string, Date>();
   const lp = allocations.filter((a) => partType(a.material.material_type) === "LP");
   const kd = allocations.filter((a) => partType(a.material.material_type) === "KD");
-  const dow = new Date(`${today}T00:00:00Z`).getUTCDay();   // 0 = Sunday
-  const workingDay = dow !== 0;
+  const dow = new Date(`${today}T00:00:00Z`).getUTCDay();   // 1 = Monday (KD week)
+  const workingDay = true;   // HMI produces every day, Sundays included
   const pastDue = istMinutes() >= 10 * 60;
   const pastEscalation = istMinutes() >= 10 * 60 + 31;
 

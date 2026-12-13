@@ -115,8 +115,8 @@ export async function ProductionPlanScreen({ session, params, basePath }: { sess
   // Page first, then look up D+0..D+9 from the ACTIVE version of whichever plan covers each date.
   const rows = await prisma.$queryRaw<PlanRow[]>`
     SELECT x.*, ARRAY(
-             -- D+n = the n-th plan day from the required date (Sundays and holidays have no
-             -- plan line, so they are skipped), the same rule as fact_plan_requirement.
+             -- D+n = the n-th plan day from the required date (HMI plans every day, so this is
+             -- the calendar day), the same rule as fact_plan_requirement.
              SELECT d.qty FROM (
                SELECT DISTINCT ON (l2.requirement_date) l2.requirement_date AS dt, l2.requirement_qty AS qty
                FROM planning.production_plan_line l2
@@ -156,7 +156,7 @@ export async function ProductionPlanScreen({ session, params, basePath }: { sess
         <MonthSelect basePath={basePath} value={month} options={options} />
         <span className="text-xs text-slate-500">
           Three-day plan = D+0 + D+1 + D+2. 4-hour plan = quantity to supply in each 4-hour slot of the required date (from 12 AM).
-          D+n is the requirement on the n-th working day after the required date (Sundays and holidays are skipped).
+          D+n is the requirement n days after the required date (HMI produces every day).
         </span>
       </div>
 

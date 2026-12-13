@@ -395,8 +395,7 @@ for (const [id, lpN, kdN] of [["V001", 12, 0], ["V026", 0, 20]]) {
   ok(types.length === lpN + kdN && types.every((t) => (kdN ? t === "KD" : t === "LP")), `${id}: each part marked LP or KD`);
   ok(/Updates Due – Today/.test(main) && /Unread Notifications/.test(main), `${id}: pending updates and unread notifications shown`);
   const work = await page.locator("[data-work]").evaluateAll((e) => e.map((x) => x.getAttribute("data-work")));
-  const sunday = new Date().toLocaleDateString("en-GB", { timeZone: "Asia/Kolkata", weekday: "short" }) === "Sun";
-  ok(id === "V001" ? (sunday ? work.length === 0 : work.includes("CHECKLIST")) && !work.includes("KD_STOCK") : !work.includes("FG_STOCK"), `${id}: work list fits the parts (${work.join(", ") || "none on Sunday"})`);
+  ok(id === "V001" ? work.includes("CHECKLIST") && !work.includes("KD_STOCK") : !work.includes("FG_STOCK"), `${id}: work list fits the parts, every day (${work.join(", ")})`);
   const overdue = await page.locator("[data-work] >> text=Overdue").count();
   const after10 = Number(new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Kolkata", hour: "2-digit", hourCycle: "h23" }).format(new Date())) >= 10;
   ok((await page.locator("[data-alerts]").count()) === (after10 && overdue > 0 ? 1 : 0), `${id}: alerts only after 10:00 when something is pending (${overdue} overdue)`);
