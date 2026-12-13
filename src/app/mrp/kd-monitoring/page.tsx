@@ -33,11 +33,11 @@ export default async function Page({ searchParams }: PageProps<"/mrp/kd-monitori
         </FilterField>
       </FilterBar>
       <div data-kd-legend className="flex flex-wrap items-center gap-2 rounded-lg border border-slate-200 bg-white p-3 text-xs">
-        <span className="font-semibold text-slate-900">Coverage days:</span>
+        <span className="font-semibold text-slate-900">KD norm 35–45 days · Coverage days:</span>
         <span className={`rounded px-2 py-0.5 font-semibold ${HEAT_BG.RED}`}>Red: below 35 ({counts.RED})</span>
         <span className={`rounded px-2 py-0.5 font-semibold ${HEAT_BG.ORANGE}`}>Orange: 35–40 ({counts.ORANGE})</span>
-        <span className={`rounded px-2 py-0.5 font-semibold ${HEAT_BG.YELLOW}`}>Yellow: 41–44 ({counts.YELLOW})</span>
-        <span className={`rounded px-2 py-0.5 font-semibold ${HEAT_BG.GREEN}`}>Green: 45 and above ({counts.GREEN})</span>
+        <span className={`rounded px-2 py-0.5 font-semibold ${HEAT_BG.YELLOW}`}>Yellow: 41–45 ({counts.YELLOW})</span>
+        <span className={`rounded px-2 py-0.5 font-semibold ${HEAT_BG.GREEN}`}>Green: above 45 ({counts.GREEN})</span>
       </div>
       <Note>View only. Each line shows the vendor&apos;s latest weekly KD update on or before the selected date.</Note>
       <Card title="KD part stock availability">

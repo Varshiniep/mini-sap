@@ -3,13 +3,13 @@ import { prisma } from "@/lib/db";
 
 /** Norms for the vendor stock coverage status report. */
 export const LP_MIN_DAYS = 2;            // LP / FG parts: minimum D+2
-export const KD_MIN_DAYS = 35;           // KD parts: 35 to 40 days
-export const KD_NORM_TOP = 40;
+export const KD_MIN_DAYS = 35;           // KD parts: 35 to 45 days
+export const KD_NORM_TOP = 45;
 
 export type Colour = "RED" | "ORANGE" | "YELLOW" | "GREEN";
 /** LP: below D+2 red, exactly D+2 orange (critical tomorrow), above green. */
 export const lpColour = (d: number): Colour => (d < LP_MIN_DAYS ? "RED" : d === LP_MIN_DAYS ? "ORANGE" : "GREEN");
-/** KD: below 35 days red, 35-40 orange (critical soon), above 40 green. */
+/** KD: below 35 days red, 35-45 orange (critical soon), above 45 green. */
 export const kdColour = (d: number): Colour => (d < KD_MIN_DAYS ? "RED" : d <= KD_NORM_TOP ? "ORANGE" : "GREEN");
 
 export type VendorCoverageRow = {

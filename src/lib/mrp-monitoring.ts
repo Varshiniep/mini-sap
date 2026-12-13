@@ -107,5 +107,5 @@ export async function kdVendorIds(vendorIds: string[]): Promise<Set<string>> {
   return new Set(rows.map((r) => r.vendor_id));
 }
 
-/** KD colour bands: under 35 red, 35-40 orange, 40-45 yellow, 45 and above green. */
-export const kdBand = (d: number) => (d < 35 ? "RED" : d <= 40 ? "ORANGE" : d < 45 ? "YELLOW" : "GREEN");
+/** KD colour bands (norm 35-45 days): under 35 red, 35-40 orange, 41-45 yellow, above 45 green. */
+export const kdBand = (d: number) => (d < 35 ? "RED" : d <= 40 ? "ORANGE" : d <= 45 ? "YELLOW" : "GREEN");
