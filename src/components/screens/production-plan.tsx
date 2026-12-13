@@ -115,12 +115,15 @@ export async function ProductionPlanScreen({ session, params, basePath }: { sess
   // Page first, then look up D+0..D+9 from the ACTIVE version of whichever plan covers each date.
   const rows = await prisma.$queryRaw<PlanRow[]>`
     SELECT x.*, ARRAY(
-             SELECT (SELECT l2.requirement_qty
-                     FROM planning.production_plan_line l2
-                     JOIN planning.production_plan_version v2 ON v2.plan_version_id = l2.plan_version_id AND v2.status = 'ACTIVE'
-                     WHERE l2.allocation_id = x.allocation_id AND l2.requirement_date = x.requirement_date + g
-                     LIMIT 1)
-             FROM generate_series(0, ${PLAN_DAYS - 1}) g ORDER BY g) AS dq,
+             -- D+n = the n-th plan day from the required date (Sundays and holidays have no
+             -- plan line, so they are skipped), the same rule as fact_plan_requirement.
+             SELECT d.qty FROM (
+               SELECT DISTINCT ON (l2.requirement_date) l2.requirement_date AS dt, l2.requirement_qty AS qty
+               FROM planning.production_plan_line l2
+               JOIN planning.production_plan_version v2 ON v2.plan_version_id = l2.plan_version_id AND v2.status = 'ACTIVE'
+               WHERE l2.allocation_id = x.allocation_id AND l2.requirement_date >= x.requirement_date
+               ORDER BY l2.requirement_date LIMIT ${PLAN_DAYS}) d
+             ORDER BY d.dt) AS dq,
            -- per-slot qty: the file's 4-Hour Plan is stored in all six slots; older slot data is averaged
            (SELECT CEIL(sum(sd.demand_qty) / count(*))
             FROM planning.slot_demand sd
@@ -153,7 +156,7 @@ export async function ProductionPlanScreen({ session, params, basePath }: { sess
         <MonthSelect basePath={basePath} value={month} options={options} />
         <span className="text-xs text-slate-500">
           Three-day plan = D+0 + D+1 + D+2. 4-hour plan = quantity to supply in each 4-hour slot of the required date (from 12 AM).
-          D+n is the requirement n days after the required date; – means no requirement that day (Sunday or holiday).
+          D+n is the requirement on the n-th working day after the required date (Sundays and holidays are skipped).
         </span>
       </div>
 

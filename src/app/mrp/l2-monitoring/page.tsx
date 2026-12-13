@@ -14,7 +14,7 @@ export default async function Page({ searchParams }: PageProps<"/mrp/l2-monitori
   const date = pickDate(sp.date, today);
   const { vendors, ids, code } = await scopedVendors(s, sp.vendor);
   const rows = await l2MonitorRows(ids, date);
-  const entered = rows.filter((r) => r.updatedAt).length;
+  const entered = rows.filter((r) => r.entryDate && r.entryDate.toISOString().slice(0, 10) === date).length;
   const critical = rows.filter((r) => r.critical).length;
   return (
     <div className="space-y-4">
@@ -23,18 +23,18 @@ export default async function Page({ searchParams }: PageProps<"/mrp/l2-monitori
         <FilterField label="Date"><input type="date" name="date" defaultValue={date} max={today} className={inputCls} /></FilterField>
         <FilterField label="Vendor"><VendorSelect vendors={vendors} value={code} /></FilterField>
       </FilterBar>
-      <Note>View only. A row is shown in red only when it is critical: the available stock is less than the required quantity.</Note>
+      <Note>View only. Each line shows the vendor&apos;s latest entry on or before the selected date. A row is shown in red only when it is critical: the available stock is less than the required quantity.</Note>
       <Card title="L2 sub-part stock availability">
         <div className="overflow-x-auto">
           <table data-l2-monitor className="w-full border-collapse">
             <thead>
               <tr>
                 {["S.No", "Vendor", "Plant", "Shop", "FG Material No", "Vendor FG Part", "L2 Part No", "L2 Description", "Usage / FG", "Sub-vendor", "Location", "Source",
-                  "Required Qty", "Available Stock", "Transit", "Exp. Replen. Date", "Exp. Replen. Qty", "Coverage Days", "Remarks", "Updated On"].map((h) => <th key={h} className={th}>{h}</th>)}
+                  "Required Qty", "Available Stock", "Transit", "Exp. Replen. Date", "Exp. Replen. Qty", "Coverage Days", "Remarks", "Entry Date", "Updated On"].map((h) => <th key={h} className={th}>{h}</th>)}
               </tr>
             </thead>
             <tbody>
-              {rows.length === 0 && <tr><td className={td} colSpan={20}>No L2 sub-parts for these vendors.</td></tr>}
+              {rows.length === 0 && <tr><td className={td} colSpan={21}>No L2 sub-parts for these vendors.</td></tr>}
               {rows.map((r, i) => (
                 <tr key={r.mappingId} data-critical={r.critical ? "yes" : "no"} className={r.critical ? "bg-red-50 text-red-800" : ""}>
                   <td className={td}>{i + 1}</td>
@@ -56,6 +56,7 @@ export default async function Page({ searchParams }: PageProps<"/mrp/l2-monitori
                   <td className={`${td} text-right`}>{fmtQty(r.expQty)}</td>
                   <td className={`${td} text-right`}>{r.days ?? "—"}</td>
                   <td className={td}>{r.remarks ?? "—"}</td>
+                  <td className={`${td} whitespace-nowrap`}>{r.entryDate ? fmtDate(r.entryDate) : "—"}</td>
                   <td className={`${td} whitespace-nowrap`}>{r.updatedAt ? fmtDateTime(r.updatedAt) : <span className="text-slate-400">Not updated</span>}</td>
                 </tr>
               ))}

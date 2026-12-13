@@ -63,12 +63,17 @@ export async function coverageReportRows(vendorId: string, date: string): Promis
       JOIN vendor_ops.vendor_submission s ON s.submission_id = x.submission_id
       WHERE x.vendor_id = ${vendorId}::uuid AND s.status IN ('SUBMITTED','VALIDATED')
       GROUP BY 1`,
+    // D+0..D+4 are the plan's working days from the date (Sundays and holidays have no plan line).
     prisma.$queryRaw<{ allocation_id: string; k: number; q: unknown }[]>`
-      SELECT l.allocation_id, (l.requirement_date - ${date}::date) AS k, sum(l.requirement_qty) AS q
-      FROM planning.production_plan_line l
-      JOIN planning.production_plan_version v ON v.plan_version_id = l.plan_version_id AND v.status = 'ACTIVE'
-      WHERE l.allocation_id = ANY(${ids}::uuid[]) AND l.requirement_date BETWEEN ${date}::date AND ${date}::date + 4
-      GROUP BY 1, 2`,
+      SELECT allocation_id, (row_number() OVER (PARTITION BY allocation_id ORDER BY dt) - 1)::int AS k, q
+      FROM (
+        SELECT l.allocation_id, l.requirement_date AS dt, sum(l.requirement_qty) AS q,
+               dense_rank() OVER (PARTITION BY l.allocation_id ORDER BY l.requirement_date) AS rk
+        FROM planning.production_plan_line l
+        JOIN planning.production_plan_version v ON v.plan_version_id = l.plan_version_id AND v.status = 'ACTIVE'
+        WHERE l.allocation_id = ANY(${ids}::uuid[]) AND l.requirement_date BETWEEN ${date}::date AND ${date}::date + 14
+        GROUP BY 1, 2) d
+      WHERE rk <= 5`,
     savedThreeDayPlans(vendorId, date),
   ]);
   const planBy = new Map<string, (number | null)[]>();

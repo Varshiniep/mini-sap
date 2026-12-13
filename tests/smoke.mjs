@@ -108,18 +108,37 @@ for (const [id, paths] of Object.entries(ACCOUNTS)) {
   ok(await page.locator("[data-pie]").count() === 3, "MRP dashboard shows three pie charts");
   ok(await page.locator("main").getByText(/feasibility/i).count() === 0, "feasibility check is not on the MRP dashboard");
   const nav = await page.locator("nav a").allInnerTexts();
-  ok(nav[0]?.trim() === "Dashboard" && /Production Plan/.test(nav[1] ?? ""), "Production Plan comes right below Dashboard");
+  ok(nav[0]?.trim() === "Dashboard" && nav[1]?.trim() === "Production Plan", "Production Plan (no feasibility) comes right below Dashboard");
   await page.goto(`${BASE}/mrp/vendors?date=2026-12-11`);
   ok(await page.locator("input[type=date][name=date]").inputValue() === "2026-12-11", "vendor monitoring has a date picker");
-  await page.goto(`${BASE}/mrp/fg-monitoring?date=2026-12-11`);
-  ok(await page.locator("[data-criteria]").count() === 1, "FG coverage report shows the criteria on top");
-  ok(await page.locator("[data-coverage-status] tbody tr").count() === assigned, "FG coverage report lists every assigned vendor");
-  ok(await page.locator("[data-sop]").count() === 1 && await page.locator("[data-signoff]").count() === 1, "FG coverage report has the SOP table and sign-off box");
+  await page.goto(`${BASE}/mrp/reports?date=2026-12-11`);
+  ok(await page.locator("[data-criteria]").count() === 1, "daily report shows the criteria on top");
+  ok(await page.locator("[data-coverage-status] tbody tr").count() === assigned, "daily report lists every assigned vendor");
+  ok(await page.locator("[data-sop]").count() === 1 && await page.locator("[data-signoff]").count() === 1, "daily report has the SOP table and sign-off box");
   ok(Number(await page.locator("[data-total-parts]").innerText()) >= assigned * 12, "total part count is shown");
+  await page.goto(`${BASE}/mrp/fg-monitoring?date=2026-12-11`);
+  const fgRows = await page.locator("[data-fg-monitor] tbody tr").count();
+  ok(fgRows > assigned * 5, `FG coverage monitoring lists every vendor part (${fgRows})`);
+  ok(await page.locator("[data-fg-monitor] [data-colour=RED], [data-fg-monitor] [data-colour=ORANGE], [data-fg-monitor] [data-colour=GREEN]").count() > 0, "FG coverage days are coloured against the norm");
   await page.goto(`${BASE}/mrp/fg-monitoring?date=2026-12-11&vendor=${OWN_VENDOR}`);
-  ok(await page.locator("[data-coverage-detail] tbody tr").count() > 0, "picking a vendor shows their full FG coverage report");
+  const own = await page.locator("[data-fg-monitor] tbody tr").evaluateAll((trs) => trs.map((t) => t.getAttribute("data-vendor")));
+  ok(own.length > 0 && own.every((c) => c === OWN_VENDOR), "picking a vendor shows only their FG coverage report");
+  await page.goto(`${BASE}/mrp/coverage-status?date=2026-12-11`);
+  ok(await page.locator("[data-vendor-status] tbody tr").count() === assigned, "vendor stock coverage status lists every assigned vendor");
+  await page.goto(`${BASE}/mrp/history`);
+  ok(await page.locator("[data-bar-chart]").count() >= 2 && await page.locator("[data-pie]").count() >= 1, "history & analytics shows bar and pie charts");
+  await page.goto(`${BASE}/mrp/followups`);
+  ok(await page.locator("[data-followup-form] button", { hasText: "Send e-mail" }).count() === 1, "vendor follow-up is by e-mail with a Send e-mail button");
+  ok(await page.getByText("Follow-up by").count() === 0, "follow-up has no call / meeting option");
+  if (process.env.SEND_TEST_EMAIL === "1") {
+    await page.goto(`${BASE}/mrp/followups?vendor=${OWN_VENDOR}&category=COVERAGE`);
+    await page.waitForLoadState("networkidle");
+    await page.locator("[data-followup-form] button", { hasText: "Send e-mail" }).click();
+    const msg = await page.locator("[data-followup-form] [role=status], [data-followup-form] [role=alert]").first().innerText({ timeout: 15000 }).catch(() => "");
+    ok(/E-mail sent/.test(msg), `Send e-mail sends the follow-up (${msg})`);
+  }
   await page.goto(`${BASE}/mrp/l2-monitoring?date=2026-12-11`);
-  ok(await page.locator("[data-l2-monitor] th").count() === 20, "L2 monitoring shows every vendor field");
+  ok(await page.locator("[data-l2-monitor] th").count() === 21, "L2 monitoring shows every vendor field");
   await page.goto(`${BASE}/mrp/kd-monitoring`);
   const kdOpts = await page.locator("[data-kd-vendors] option").count();
   ok(kdOpts > 1 && kdOpts - 1 < assigned, `KD vendor list holds only KD vendors (${kdOpts - 1})`);
@@ -128,6 +147,16 @@ for (const [id, paths] of Object.entries(ACCOUNTS)) {
   await page.goto(`${BASE}/mrp/checklist?date=2026-12-11`);
   ok(await page.locator("[data-today-status] tbody tr").count() === assigned, "checklist monitoring shows the day's status per vendor");
   ok(await page.getByText("Red points today").count() === 0 && await page.getByText("Timing rules").count() === 0, "red points KPI and timing rules removed");
+  await ctx.close();
+}
+
+// Every MRP looks after 22 vendors.
+for (const id of ["MRP002", "MRP003"]) {
+  const ctx = await browser.newContext(); const page = await ctx.newPage();
+  await login(page, id);
+  await page.goto(`${BASE}/mrp`);
+  const n = Number(((await page.locator("main").innerText()).match(/assigned with (\d+) vendors/) ?? [])[1] ?? 0);
+  ok(n === 22, `${id} is assigned with 22 vendors (${n})`);
   await ctx.close();
 }
 

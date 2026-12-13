@@ -8,11 +8,14 @@ export type L2MonitorRow = {
   fgNumber: string; fgName: string; vendorFgPart: string | null; l2Number: string; l2Name: string; usage: number;
   subVendor: string; location: string | null; source: string;
   req: number | null; avail: number | null; transit: number | null; expDate: Date | null; expQty: number | null;
-  days: number | null; remarks: string | null; updatedAt: Date | null;
+  days: number | null; remarks: string | null; updatedAt: Date | null; entryDate: Date | null;
   critical: boolean;
 };
 
-/** Every L2 line the vendors entered for the day (latest version), with mappings that have no entry left blank. */
+/**
+ * Every L2 line as the vendors entered it: the latest entry on or before the date (so a
+ * Sunday or holiday shows the last working day), with mappings never entered left blank.
+ */
 export async function l2MonitorRows(vendorIds: string[], date: string): Promise<L2MonitorRow[]> {
   if (!vendorIds.length) return [];
   const rows = await prisma.$queryRaw<{
@@ -20,14 +23,14 @@ export async function l2MonitorRows(vendorIds: string[], date: string): Promise<
     fg_number: string; fg_name: string; vendor_fg_part_number: string | null; l2_number: string; l2_name: string; usage_qty_per_fg: unknown;
     sub_vendor_name: string; location: string | null; source_type: string;
     required_qty: unknown; available_stock_qty: unknown; transit_qty: unknown; expected_replenishment_date: Date | null;
-    expected_replenishment_qty: unknown; vendor_reported_coverage_days: unknown; remarks: string | null; at: Date | null;
+    expected_replenishment_qty: unknown; vendor_reported_coverage_days: unknown; remarks: string | null; at: Date | null; entry_date: Date | null;
   }[]>`
     SELECT mp.mapping_id, v.vendor_code, v.vendor_name, p.plant_code, sh.shop_name,
            fm.material_number AS fg_number, fm.material_name AS fg_name, mp.vendor_fg_part_number,
            lm.material_number AS l2_number, lm.material_name AS l2_name, mp.usage_qty_per_fg,
            sv.sub_vendor_name, COALESCE(mp.location, sv.location) AS location, mp.source_type,
            x.required_qty, x.available_stock_qty, x.transit_qty, x.expected_replenishment_date, x.expected_replenishment_qty,
-           x.vendor_reported_coverage_days, x.remarks, x.at
+           x.vendor_reported_coverage_days, x.remarks, x.at, x.entry_date
     FROM core.fg_l2_mapping mp
     JOIN core.vendor v ON v.vendor_id = mp.vendor_id
     JOIN core.vendor_material_allocation a ON a.allocation_id = mp.fg_allocation_id
@@ -37,10 +40,10 @@ export async function l2MonitorRows(vendorIds: string[], date: string): Promise<
     JOIN core.shop sh ON sh.shop_id = a.shop_id
     JOIN core.plant p ON p.plant_id = sh.plant_id
     LEFT JOIN LATERAL (
-      SELECT l.*, s.submitted_at AS at FROM vendor_ops.l2_stock_position l
+      SELECT l.*, s.submitted_at AS at, s.reporting_date AS entry_date FROM vendor_ops.l2_stock_position l
       JOIN vendor_ops.vendor_submission s ON s.submission_id = l.submission_id
-      WHERE l.mapping_id = mp.mapping_id AND s.reporting_date = ${date}::date AND s.status IN ('SUBMITTED','VALIDATED')
-      ORDER BY s.version_no DESC LIMIT 1) x ON TRUE
+      WHERE l.mapping_id = mp.mapping_id AND s.reporting_date <= ${date}::date AND s.status IN ('SUBMITTED','VALIDATED')
+      ORDER BY s.reporting_date DESC, s.version_no DESC LIMIT 1) x ON TRUE
     WHERE mp.vendor_id = ANY(${vendorIds}::uuid[]) AND mp.status = 'ACTIVE' AND a.status = 'ACTIVE'
       AND ${date}::date BETWEEN mp.effective_from AND COALESCE(mp.effective_to, 'infinity'::date)
     ORDER BY v.vendor_code, fm.material_number, lm.material_number`;
@@ -51,7 +54,7 @@ export async function l2MonitorRows(vendorIds: string[], date: string): Promise<
       fgNumber: r.fg_number, fgName: r.fg_name, vendorFgPart: r.vendor_fg_part_number, l2Number: r.l2_number, l2Name: r.l2_name,
       usage: Number(r.usage_qty_per_fg), subVendor: r.sub_vendor_name, location: r.location, source: r.source_type,
       req, avail, transit: n(r.transit_qty), expDate: r.expected_replenishment_date, expQty: n(r.expected_replenishment_qty),
-      days: n(r.vendor_reported_coverage_days), remarks: r.remarks, updatedAt: r.at,
+      days: n(r.vendor_reported_coverage_days), remarks: r.remarks, updatedAt: r.at, entryDate: r.entry_date,
       // Critical: the stock on hand does not cover what is required.
       critical: req !== null && avail !== null && avail < req,
     };

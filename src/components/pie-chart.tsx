@@ -1,7 +1,7 @@
 /** A small donut chart (server-rendered SVG) with a legend of counts and percentages. */
 export type PieSlice = { label: string; value: number; color: string };
 
-export function PieChart({ slices, title }: { slices: PieSlice[]; title: string }) {
+export function PieChart({ slices, title, unit = "vendors" }: { slices: PieSlice[]; title: string; unit?: string }) {
   const total = slices.reduce((a, s) => a + s.value, 0);
   const r = 15.9155; // circumference 100, so dash lengths are percentages
   let offset = 25;   // start at 12 o'clock
@@ -20,7 +20,7 @@ export function PieChart({ slices, title }: { slices: PieSlice[]; title: string 
           return el;
         })}
         <text x="21" y="20" textAnchor="middle" className="fill-slate-900" style={{ fontSize: 8, fontWeight: 600 }}>{total}</text>
-        <text x="21" y="26.5" textAnchor="middle" className="fill-slate-500" style={{ fontSize: 3.6 }}>vendors</text>
+        <text x="21" y="26.5" textAnchor="middle" className="fill-slate-500" style={{ fontSize: 3.6 }}>{unit}</text>
       </svg>
       <figcaption className="space-y-1.5 text-sm">
         {slices.map((s) => (

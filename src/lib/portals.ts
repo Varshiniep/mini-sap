@@ -37,7 +37,7 @@ export const PORTALS: Record<PortalRole, Portal> = {
     title: "MRP Portal",
     nav: [
       { label: "Dashboard", slug: "", phase: 5, ready: true },
-      { label: "Production Plan & Feasibility", slug: "production-plan", phase: 3, ready: true },
+      { label: "Production Plan", slug: "production-plan", phase: 3, ready: true },
       { label: "Vendor Monitoring", slug: "vendors", phase: 2, ready: true },
       { label: "FG Stock Coverage Monitoring Report", slug: "fg-monitoring", phase: 5, ready: true },
       { label: "Vendor Stock Coverage Status Report", slug: "coverage-status", phase: 5, ready: true },
