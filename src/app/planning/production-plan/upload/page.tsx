@@ -11,7 +11,7 @@ export default async function Page() {
     SELECT b.import_batch_id, b.file_name, b.import_version, b.imported_at, b.status, b.total_rows, b.valid_rows, b.rejected_rows, b.duplicate_rows,
            u.full_name AS uploader
     FROM integration.import_batch b LEFT JOIN security.app_user u ON u.user_id = b.uploaded_by
-    WHERE b.import_type = 'PRODUCTION_PLAN'
+    WHERE b.import_type = 'PRODUCTION_PLAN' AND COALESCE(b.metadata->>'mode', 'FULL') <> 'CHECK'
     ORDER BY b.imported_at DESC LIMIT 15`;
 
   return (

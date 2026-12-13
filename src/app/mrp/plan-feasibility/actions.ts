@@ -1,11 +1,13 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
 import { requireRole } from "@/lib/dal";
 import { prisma } from "@/lib/db";
 import { businessToday, assignedVendorIds } from "@/lib/scope";
 import { writeAudit } from "@/lib/audit";
 import { checkFeasibility, resolveScenario, RESULT_LABEL, type PartFeasibility } from "@/lib/plan-feasibility";
+import { importProductionPlan, type ImportResult } from "@/lib/plan-import";
 
 export type SendState = { ok: boolean; message: string; at: number } | undefined;
 
@@ -84,4 +86,32 @@ export async function sendFeasibility(_: SendState, fd: FormData): Promise<SendS
   revalidatePath("/chief", "layout");
   const summary = (["FEASIBLE", "FEASIBLE_WITH_MONITORING", "FEASIBLE_AFTER_REPLENISHMENT", "NOT_FEASIBLE"] as const).map((r) => `${by(r)} ${RESULT_LABEL[r].toLowerCase()}`).join(", ");
   return { ok: true, message: `Sent to the Chief MRP: ${parts.length} parts of ${sc.changeCode} (${summary}).`, at: Date.now() };
+}
+
+export type CheckState = (ImportResult & { at: number }) | undefined;
+
+/**
+ * MRP uploads a plan change file (only the changed days) to check its feasibility.
+ * The file is validated and compared with the active plan like a Planning plan change,
+ * but nothing is published; the page then shows the check for that file.
+ */
+export async function checkPlanFile(_: CheckState, fd: FormData): Promise<CheckState> {
+  const s = await requireRole("MRP");
+  const file = fd.get("file");
+  const empty = { total: 0, valid: 0, rejected: 0, duplicate: 0, errors: [], at: Date.now() };
+  if (!(file instanceof File) || file.size === 0) return { ok: false, message: "Choose the plan change Excel file (.xlsx).", ...empty };
+  if (file.size > 10 * 1024 * 1024) return { ok: false, message: "The file is larger than 10 MB.", ...empty };
+  const reason = String(fd.get("reason") ?? "").trim().slice(0, 500) || null;
+  let res: ImportResult;
+  try {
+    res = await importProductionPlan({ file, revisionReason: reason, userId: s.userId, today: businessToday(), mode: "CHECK" });
+  } catch (e) {
+    console.error("[plan-check]", e);
+    return { ok: false, message: "The file could not be checked. Try again.", ...empty };
+  }
+  await writeAudit({ userId: s.userId, role: s.role, portal: "MRP", module: "PLAN_FEASIBILITY", action: res.ok ? "PLAN_CHANGE_CHECK" : "PLAN_CHANGE_CHECK_REFUSED",
+    entitySchema: "integration", entityTable: "import_batch", entityId: res.checkId,
+    after: { file: res.fileName, plan: res.planCode, version: res.versionNo, changedLines: res.changedLines, total: res.total, rejected: res.rejected, duplicate: res.duplicate } });
+  if (res.ok && res.checkId) redirect(`/mrp/plan-feasibility?plan=check:${res.checkId}`);
+  return { ...res, at: Date.now() };
 }

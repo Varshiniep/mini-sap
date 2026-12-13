@@ -68,6 +68,7 @@ export type ImportResult = {
   lines?: number;
   changeCode?: string;
   changedLines?: number;
+  checkId?: string;
   errors: { row: number; message: string }[];
 };
 
@@ -126,9 +127,12 @@ export async function importProductionPlan(opts: {
   revisionReason: string | null;
   userId: string;
   today: string;
-  mode?: "FULL" | "CHANGE";
+  mode?: "FULL" | "CHANGE" | "CHECK";
 }): Promise<ImportResult> {
-  const change = opts.mode === "CHANGE";
+  // CHECK: a plan change file an MRP uploads only to check feasibility. It is validated and
+  // compared like a plan change, but nothing is published.
+  const check = opts.mode === "CHECK";
+  const change = opts.mode === "CHANGE" || check;
   const empty = { total: 0, valid: 0, rejected: 0, duplicate: 0, errors: [] };
   const buf = Buffer.from(await opts.file.arrayBuffer());
   const fileName = opts.file.name.slice(0, 255);
@@ -287,10 +291,10 @@ export async function importProductionPlan(opts: {
   if (totals.total === 0) refusal = "The file has no plan rows.";
   else if (!allValid) refusal = `Nothing was published: ${totals.rejected + totals.duplicate} of ${totals.total} rows need fixing. Correct them in Excel and upload again.`;
   else if (change && !activeVersion) refusal = `${planCode ?? "This month"} has no active plan yet. Upload the full monthly plan first; a plan change only changes some days of an existing plan.`;
-  else if (change && !opts.revisionReason) refusal = "Enter the reason for the plan change.";
+  else if (change && !check && !opts.revisionReason) refusal = "Enter the reason for the plan change.";
   else if (change && changed.length === 0) refusal = `Every quantity in this file is already in ${planCode} v${activeVersion?.version_no}. Nothing changed.`;
-  else if (existing && !opts.revisionReason) refusal = `${planCode} already exists (active v${activeVersion?.version_no ?? "?"}). Enter a revision reason to publish this file as a new version.`;
-  else if (activeVersion?.import_batch_id) {
+  else if (!check && existing && !opts.revisionReason) refusal = `${planCode} already exists (active v${activeVersion?.version_no ?? "?"}). Enter a revision reason to publish this file as a new version.`;
+  else if (!check && activeVersion?.import_batch_id) {
     const prev = await prisma.import_batch.findUnique({ where: { import_batch_id: activeVersion.import_batch_id }, select: { file_hash: true } });
     if (prev?.file_hash === fileHash) refusal = `This exact file is already the active version (v${activeVersion.version_no}) of ${planCode}. Nothing changed.`;
   }
@@ -302,7 +306,11 @@ export async function importProductionPlan(opts: {
              total_rows, valid_rows, rejected_rows, duplicate_rows, metadata)
       VALUES ('PRODUCTION_PLAN', 'EXCEL_UPLOAD', ${fileName}, ${fileHash}, ${planCode ?? null}, ${opts.userId}::uuid,
               ${refusal ? "REJECTED" : "COMPLETED"}, ${totals.total}, ${totals.valid}, ${totals.rejected}, ${totals.duplicate},
-              ${JSON.stringify({ month: month ?? null, refused: refusal, mode: change ? "CHANGE" : "FULL" })}::jsonb)
+              ${JSON.stringify({
+                month: month ?? null, refused: refusal, mode: opts.mode ?? "FULL",
+                ...(check && !refusal ? { reason: opts.revisionReason, planId: existing!.production_plan_id, versionId: activeVersion!.plan_version_id, versionNo: activeVersion!.version_no,
+                  overlay: overlay.map((o) => [o.alloc, o.d, o.q]), changed: changed.map((c) => [c.alloc, c.d]) } : {}),
+              })}::jsonb)
       RETURNING import_batch_id`;
     const id = batch.import_batch_id;
     for (let i = 0; i < staged.length; i += 5000) {
@@ -317,7 +325,7 @@ export async function importProductionPlan(opts: {
                     ${part.map((s) => s.status)}::text[], ${part.map((s) => s.error)}::text[])
              AS r(n, raw, mat, plant, shop, d, q, st, err)`;
     }
-    if (refusal) return { batchId: id, versionNo: undefined, lines: 0, slots: 0, changeCode: undefined };
+    if (refusal || check) return { batchId: id, versionNo: undefined, lines: 0, slots: 0, changeCode: undefined };
 
     // Publish.
     const [y, m] = month!.split("-").map(Number);
@@ -468,6 +476,12 @@ export async function importProductionPlan(opts: {
   }, { timeout: 120_000, maxWait: 10_000 });
 
   if (refusal) return { ok: false, message: refusal, fileName, planCode, ...totals, errors };
+  if (check) {
+    return {
+      ok: true, message: `${changed.length} plan lines in this file differ from ${planCode} v${activeVersion!.version_no}. Feasibility is checked below; the plan itself is not changed.`,
+      fileName, planCode, versionNo: activeVersion!.version_no, changedLines: changed.length, checkId: result.batchId, ...totals, errors,
+    };
+  }
   if (change) {
     return {
       ok: true,

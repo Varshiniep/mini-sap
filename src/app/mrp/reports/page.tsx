@@ -7,6 +7,7 @@ import { CoverageStatusReport } from "@/components/screens/coverage-status-repor
 import { vendorCoverageStatus, lastWorkingDay } from "@/lib/mrp-fg-coverage";
 import { fmtDate, pickDate } from "@/lib/format";
 import { SubmitReportForm } from "./submit-form";
+import { ExportButtons } from "@/components/export-buttons";
 
 export default async function Page({ searchParams }: PageProps<"/mrp/reports">) {
   const s = await requireRole("MRP");
@@ -23,7 +24,8 @@ export default async function Page({ searchParams }: PageProps<"/mrp/reports">) 
   const todays = reports.filter((r) => r.report_date.toISOString().slice(0, 10) === today).length;
   return (
     <div className="space-y-4">
-      <PageHeader title="Daily Report" subtitle={`Vendor stock coverage status on ${fmtDate(date)} · MRP: ${mrp?.mrp_name ?? s.fullName}`} />
+      <PageHeader title="Daily Report" subtitle={`Vendor stock coverage status on ${fmtDate(date)} · MRP: ${mrp?.mrp_name ?? s.fullName}`}
+        actions={<ExportButtons pdfHref={`/mrp/reports/pdf?date=${date}`} pdfLabel="Download PDF" />} />
       <FilterBar>
         <FilterField label="Date"><input type="date" name="date" defaultValue={date} max={today} className={inputCls} /></FilterField>
       </FilterBar>

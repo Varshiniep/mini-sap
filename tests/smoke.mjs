@@ -193,6 +193,12 @@ for (const id of ["MRP002", "MRP003"]) {
   ok(await page.locator("[data-feasibility-kpis] > *").count() === 7, "Plan Feasibility shows the 7 KPIs");
   ok(await page.locator("[data-feasibility-parts] tbody tr").count() > 0, "Plan Feasibility lists the changed parts with D+0 to D+5");
   ok(await page.locator("[data-feasibility-parts] thead th", { hasText: "D+5" }).count() === 1, "Plan Feasibility shows days up to D+5");
+  ok(await page.locator("[data-check-upload] input[type=file]").count() === 1, "Plan Feasibility has the plan change upload");
+  for (const [href, what] of [["/mrp/plan-feasibility/pdf?plan=change:PCR-2026-12-001", "feasibility report"], ["/mrp/reports/pdf", "daily report"]]) {
+    const r = await ctx.request.get(BASE + href);
+    const body = await r.body();
+    ok(r.status() === 200 && (r.headers()["content-type"] ?? "").includes("application/pdf") && body.subarray(0, 5).toString() === "%PDF-", `${what} downloads as a PDF`);
+  }
   await ctx.close();
   const ctx2 = await browser.newContext(); const page2 = await ctx2.newPage();
   await login(page2, "PLAN01");

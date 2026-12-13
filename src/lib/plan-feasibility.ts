@@ -30,7 +30,9 @@ export const RESULT_TONE: Record<Result, string> = { FEASIBLE: "green", FEASIBLE
 export type Scenario =
   | { kind: "current"; label: string }
   | { kind: "version"; label: string; planId: string; revVersionId: string; prevVersionId: string | null }
-  | { kind: "change"; label: string; planId: string; revVersionId: string; prevVersionId: string; changeId: string; changeCode: string };
+  | { kind: "change"; label: string; planId: string; revVersionId: string; prevVersionId: string; changeId: string; changeCode: string }
+  | { kind: "check"; label: string; planId: string; revVersionId: string; prevVersionId: string; checkId: string; fileName: string; reason: string | null;
+      uploadedAt: Date; overlay: [string, string, number][]; changed: [string, string][] };
 
 export type DayCell = {
   date: string; req: number | null; prev: number | null; changed: boolean;
@@ -56,20 +58,37 @@ export type PartFeasibility = {
 const n = (v: unknown) => (v === null || v === undefined ? null : Number(v));
 const iso = (d: Date) => d.toISOString().slice(0, 10);
 
-/** The plans an MRP can check: current plan, uploaded revisions (each version against the one before) and plan changes. */
-export async function feasibilityScenarios() {
-  const [versions, changes] = await Promise.all([
+/** The plans an MRP can check: current plan, plan change files they uploaded, plan changes and uploaded revisions. */
+export async function feasibilityScenarios(userId?: string) {
+  const [versions, changes, checks] = await Promise.all([
     prisma.$queryRaw<{ plan_version_id: string; production_plan_id: string; plan_code: string; version_no: number; status: string; supersedes_version_id: string | null; planning_date: Date }[]>`
       SELECT v.plan_version_id, v.production_plan_id, p.plan_code, v.version_no, v.status, v.supersedes_version_id, v.planning_date
       FROM planning.production_plan_version v JOIN planning.production_plan p USING (production_plan_id)
       WHERE v.version_no > 1 AND p.horizon_end_date >= CURRENT_DATE - 31
       ORDER BY p.plan_code DESC, v.version_no DESC`,
     prisma.plan_change_request.findMany({ orderBy: [{ revision_date: "desc" }, { change_code: "desc" }], take: 30, include: { production_plan: true } }),
+    userId
+      ? prisma.$queryRaw<{ import_batch_id: string; file_name: string; import_version: string | null; imported_at: Date }[]>`
+          SELECT import_batch_id, file_name, import_version, imported_at FROM integration.import_batch
+          WHERE uploaded_by = ${userId}::uuid AND status = 'COMPLETED' AND metadata->>'mode' = 'CHECK'
+          ORDER BY imported_at DESC LIMIT 10`
+      : Promise.resolve([] as { import_batch_id: string; file_name: string; import_version: string | null; imported_at: Date }[]),
   ]);
-  return { versions, changes };
+  return { versions, changes, checks };
 }
 
 export async function resolveScenario(key: string | undefined): Promise<Scenario> {
+  if (key?.startsWith("check:") && /^[0-9a-f-]{36}$/i.test(key.slice(6))) {
+    const b = await prisma.import_batch.findUnique({ where: { import_batch_id: key.slice(6) } });
+    const m = (b?.metadata ?? {}) as { mode?: string; planId?: string; versionId?: string; versionNo?: number; reason?: string | null; overlay?: [string, string, number][]; changed?: [string, string][] };
+    if (b && b.status === "COMPLETED" && m.mode === "CHECK" && m.planId && m.versionId) {
+      return {
+        kind: "check", label: `Uploaded file ${b.file_name} against ${b.import_version ?? "the plan"} v${m.versionNo ?? "?"} (not published)`,
+        planId: m.planId, revVersionId: m.versionId, prevVersionId: m.versionId, checkId: b.import_batch_id, fileName: b.file_name, reason: m.reason ?? null,
+        uploadedAt: b.imported_at, overlay: m.overlay ?? [], changed: m.changed ?? [],
+      };
+    }
+  }
   if (key?.startsWith("change:")) {
     const c = await prisma.plan_change_request.findUnique({ where: { change_code: key.slice(7) }, include: { production_plan: true } });
     if (c) return { kind: "change", label: `Plan change ${c.change_code} (${c.production_plan.plan_code})`, planId: c.production_plan_id, revVersionId: c.revised_version_id, prevVersionId: c.original_version_id, changeId: c.change_request_id, changeCode: c.change_code };
@@ -138,7 +157,9 @@ export async function checkFeasibility(vendorIds: string[], date: string, sc: Sc
       FROM vendor_ops.fg_coverage_report_line x JOIN vendor_ops.vendor_submission s ON s.submission_id = x.submission_id
       WHERE s.vendor_id = ANY(${vendorIds}::uuid[]) AND s.reporting_date BETWEEN ${date}::date - 7 AND ${date}::date AND s.status IN ('SUBMITTED','VALIDATED')
       ORDER BY x.allocation_id, s.reporting_date DESC, s.version_no DESC`,
-    sc.kind === "change"
+    sc.kind === "check"
+      ? Promise.resolve(sc.changed.map(([allocation_id, d]) => ({ allocation_id, d })))
+      : sc.kind === "change"
       ? prisma.$queryRaw<{ allocation_id: string; d: string }[]>`
           SELECT allocation_id, to_char(requirement_date, 'YYYY-MM-DD') AS d FROM planning.plan_change_line WHERE change_request_id = ${sc.changeId}::uuid`
       : Promise.resolve([] as { allocation_id: string; d: string }[]),
@@ -148,6 +169,16 @@ export async function checkFeasibility(vendorIds: string[], date: string, sc: Sc
 
   const days = Array.from({ length: WINDOW }, (_, k) => addDays(date, k));
   const reqBy = new Map(req.map((r) => [`${r.allocation_id}|${r.d}`, r]));
+  // An uploaded plan change file: its quantities replace those days of the active plan.
+  if (sc.kind === "check") {
+    for (const [a, d, q] of sc.overlay) {
+      if (d < date || d > end) continue;
+      const k = `${a}|${d}`;
+      const e = reqBy.get(k);
+      if (e) reqBy.set(k, { ...e, rev: q });
+      else reqBy.set(k, { allocation_id: a, d, rev: q, prev: null });
+    }
+  }
   const stockBy = new Map(stock.map((s) => [s.allocation_id, s]));
   const coverBy = new Map(cover.map((c) => [`${c.allocation_id}|${c.cover_date}`, c]));
   const coverMeta = new Map(cover.map((c) => [c.allocation_id, c]));
@@ -246,10 +277,9 @@ export async function checkFeasibility(vendorIds: string[], date: string, sc: Sc
       }
       if (produceTotal > 0) reasons.push(`A further ${fmt(produceTotal)} for D+3 to D+5 must come from production.`);
     }
-    for (const x of l2Short) {
-      reasons.push(`L2 ${x.l2} is short (${x.have ?? "-"} of ${x.need ?? "-"} needed)${x.exp ? `, replenishment expected ${x.exp}` : ", no replenishment date given"}.`);
-      if (result === "FEASIBLE") result = "FEASIBLE_WITH_MONITORING";
-    }
+    for (const x of l2Short.slice(0, 3)) reasons.push(`L2 ${x.l2} is short (${x.have ?? "-"} of ${x.need ?? "-"} needed)${x.exp ? `, replenishment expected ${x.exp}` : ", no replenishment date given"}.`);
+    if (l2Short.length > 3) reasons.push(`${l2Short.length - 3} more L2 sub-parts are short; see L2 Sub-Part Monitoring.`);
+    if (l2Short.length && result === "FEASIBLE") result = "FEASIBLE_WITH_MONITORING";
     for (const x of kdLow) {
       reasons.push(`KD sub-part ${x.sub} has ${x.days} days of stock (norm ${KD_MIN_DAYS} to 45).`);
       if (result === "FEASIBLE") result = "FEASIBLE_WITH_MONITORING";

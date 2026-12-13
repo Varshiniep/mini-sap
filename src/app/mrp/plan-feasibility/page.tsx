@@ -9,6 +9,7 @@ import { plantCodes } from "@/lib/mrp-fg-coverage";
 import { affectedPlan, checkFeasibility, feasibilityScenarios, resolveScenario, RESULT_LABEL, RESULT_TONE, WINDOW, type Result } from "@/lib/plan-feasibility";
 import { fmtDate, fmtDateTime, fmtQty, qs } from "@/lib/format";
 import { SendFeasibilityForm } from "./send-form";
+import { CheckPlanForm } from "./check-form";
 
 const th = "border border-slate-300 bg-slate-100 px-2 py-1.5 text-left text-xs font-semibold text-slate-700 whitespace-nowrap";
 const td = "border border-slate-200 px-2 py-1 text-sm text-slate-800 align-top";
@@ -19,8 +20,8 @@ export default async function Page({ searchParams }: PageProps<"/mrp/plan-feasib
   const s = await requireRole("MRP");
   const sp = (await searchParams) as Record<string, string | undefined>;
   const date = businessToday();
-  const [opts, plants, sc] = await Promise.all([feasibilityScenarios(), plantCodes(), resolveScenario(sp.plan)]);
-  const planKey = sc.kind === "change" ? `change:${sc.changeCode}` : sc.kind === "version" ? `version:${sc.revVersionId}` : "";
+  const [opts, plants, sc] = await Promise.all([feasibilityScenarios(s.userId), plantCodes(), resolveScenario(sp.plan)]);
+  const planKey = sc.kind === "change" ? `change:${sc.changeCode}` : sc.kind === "version" ? `version:${sc.revVersionId}` : sc.kind === "check" ? `check:${sc.checkId}` : "";
   const vendorIds = s.mrpId ? await assignedVendorIds(s.mrpId, date) : [];
   const all = await checkFeasibility(vendorIds, date, sc);
   const plant = sp.plant && plants.includes(sp.plant) ? sp.plant : undefined;
@@ -47,11 +48,25 @@ export default async function Page({ searchParams }: PageProps<"/mrp/plan-feasib
   return (
     <div className="space-y-4">
       <PageHeader title="Plan Feasibility" subtitle={`${sc.label} · D+0 to D+5 from ${fmtDate(date)} · your ${vendorIds.length} vendors`}
-        actions={<ExportButtons csvHref={`/mrp/plan-feasibility/export${qs({ plan: planKey || undefined, plant, vendor: vendorCode, all: sp.all }, {})}`} label="feasibility" />} />
+        actions={<ExportButtons csvHref={`/mrp/plan-feasibility/export${qs({ plan: planKey || undefined, plant, vendor: vendorCode, all: sp.all }, {})}`} label="feasibility"
+          pdfHref={`/mrp/plan-feasibility/pdf${qs({ plan: planKey || undefined, plant, vendor: vendorCode, result, all: sp.all }, {})}`} pdfLabel="Download feasibility report (PDF)" />} />
+      <Card title="Upload a plan change to check">
+        <p className="mb-2 text-sm text-slate-600">
+          Upload the plan change Excel file with only the changed days (same headings as the plan template). Its quantities replace those days of the active plan
+          and the feasibility of every affected part is checked below. The plan itself is not changed; Planning publishes plan changes.
+        </p>
+        {sc.kind === "check" && (
+          <p data-check-info className="mb-2 rounded border border-slate-200 bg-brand-50 px-3 py-2 text-sm text-slate-700">
+            Checking <span className="font-medium">{sc.fileName}</span>, uploaded {fmtDateTime(sc.uploadedAt)}: {sc.changed.length} changed plan lines{sc.reason ? ` · ${sc.reason}` : ""}.
+          </p>
+        )}
+        <CheckPlanForm />
+      </Card>
       <FilterBar>
         <FilterField label="Plan to check">
           <select name="plan" defaultValue={planKey} className={`${inputCls} max-w-md`}>
             <option value="">Current plan (active versions)</option>
+            {opts.checks.length > 0 && <optgroup label="Plan change files I uploaded">{opts.checks.map((c) => <option key={c.import_batch_id} value={`check:${c.import_batch_id}`}>{c.file_name} · {c.import_version ?? ""} · {fmtDateTime(c.imported_at)}</option>)}</optgroup>}
             {opts.changes.length > 0 && <optgroup label="Plan changes">{opts.changes.map((c) => <option key={c.change_request_id} value={`change:${c.change_code}`}>{c.change_code} · {c.production_plan.plan_code} · {fmtDate(c.revision_date)} · {c.status.replaceAll("_", " ").toLowerCase()}</option>)}</optgroup>}
             {opts.versions.length > 0 && <optgroup label="Uploaded revisions">{opts.versions.map((v) => <option key={v.plan_version_id} value={`version:${v.plan_version_id}`}>{v.plan_code} v{v.version_no} ({v.status.toLowerCase()}) against v{v.version_no - 1}</option>)}</optgroup>}
           </select>
