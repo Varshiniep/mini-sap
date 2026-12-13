@@ -68,7 +68,7 @@ export default async function VendorDashboard() {
       work.push({ key: "FG_COVERAGE", label: "FG Stock Coverage Report", href: "/vendor/fg-coverage-report", doneAt: mine.get("FG_COVERAGE") ?? null });
     }
     if (Number(l2Count[0]?.n ?? 0) > 0) work.push({ key: "L2_STOCK", label: "L2 Sub-Part Stock Availability", href: "/vendor/l2-stock", doneAt: mine.get("L2_STOCK") ?? null });
-    work.push({ key: "CHECKLIST", label: "Daily 15-Parameter Checklist", href: "/vendor/checklist", doneAt: mine.get("CHECKLIST") ?? null });
+    work.push({ key: "CHECKLIST", label: "Daily Checklist", href: "/vendor/checklist", doneAt: mine.get("CHECKLIST") ?? null });
   }
   // KD stock is weekly (Monday) and only for KD parts; it stays on the list until this week's update is sent.
   if (kd.length && (dow === 1 || !kdWeek[0]?.at)) {
@@ -94,7 +94,7 @@ export default async function VendorDashboard() {
           <ul className="mt-2 space-y-1 text-sm text-red-900">
             {checklistPending && (
               <li>
-                Daily 15-Parameter Checklist not submitted. A reminder has been e-mailed to you.
+                Daily Checklist not submitted. A reminder has been e-mailed to you.
                 {pastEscalation && <strong> Immediate action required: escalated to your MRP and Chief MRP.</strong>}{" "}
                 <Link href="/vendor/checklist" className="font-medium underline">Submit now</Link>
               </li>

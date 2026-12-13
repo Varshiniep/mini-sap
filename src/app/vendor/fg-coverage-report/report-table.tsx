@@ -11,6 +11,8 @@ export type ReportTableRow = {
   department: string;
   values: (number | null)[];
   coverageDays: number | null;
+  threeDay: number;           // 3-day plan
+  plan: (number | null)[];    // plan requirement D+1..D+4
   updatedOn: string | null;   // date of the last save
   updatedTime: string | null; // time of the last save
 };
@@ -54,6 +56,8 @@ export function ReportTable({ rows, loc }: { rows: ReportTableRow[]; loc: Locati
             <th className={th}>State</th>
             <th className={th}>Category</th>
             {FIELDS.map((f) => <th key={f.key} className={th}>{f.label}</th>)}
+            <th className={`${th} bg-brand-50`}>3-Day Plan</th>
+            {[1, 2, 3, 4].map((k) => <th key={k} className={`${th} bg-brand-50`}>D+{k}</th>)}
             <th className={th}>Coverage days</th>
             <th className={th}>Updated on</th>
             <th className={th} title="Ticks automatically when every box in the row is filled">✓</th>
@@ -97,6 +101,10 @@ function Row({ r, sno, loc }: { r: ReportTableRow; sno: number; loc: Location })
             onChange={(e) => setVals((p) => p.map((x, q) => (q === j ? e.target.value : x)))}
             className={`${input} ${Number.isNaN(parse(vals[j]) ?? 0) ? "border-red-500 bg-red-50" : "border-slate-300 focus:border-brand-600"}`} />
         </td>
+      ))}
+      <td className={`${td} bg-brand-50 text-right font-semibold tabular-nums`} data-three>{r.threeDay.toLocaleString("en-IN")}</td>
+      {r.plan.map((q, k) => (
+        <td key={k} className={`${td} bg-brand-50 text-right tabular-nums`} data-plan={k + 1}>{q === null ? "–" : q.toLocaleString("en-IN")}</td>
       ))}
       <td className={td}>
         <input name={`days.${id}`} inputMode="numeric" placeholder="days" aria-label={`Coverage days ${r.materialNumber}`} value={days}

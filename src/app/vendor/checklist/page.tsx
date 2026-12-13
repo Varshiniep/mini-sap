@@ -20,14 +20,14 @@ export default async function Page() {
   ]);
   // The countdown shows only before 10:00 while today's checklist has not been sent.
   const showTimer = !sent && !late.late && late.dueAt !== null;
-  if (!template) return <PageHeader title="Daily 15-Parameter Checklist" subtitle="No active checklist template is loaded." />;
+  if (!template) return <PageHeader title="Daily Checklist" subtitle="No active checklist template is loaded." />;
   const params = template.checklist_parameter;
   const categories = [...new Set(params.map((p) => p.category ?? "Other"))];
   const heads = ["#", "Parameter", "Factor / norm", "Response"];
 
   return (
     <div className="space-y-4">
-      <PageHeader title="Daily 15-Parameter Checklist" subtitle={`${template.template_name ?? "Vendor Daily Confirmation Points"} · ${fmtDate(date)}`} />
+      <PageHeader title="Daily Checklist" subtitle={`${template.template_name ?? "Vendor Daily Confirmation Points"} · ${fmtDate(date)}`} />
       {showTimer && <Countdown dueAt={new Date(late.dueAt!).toISOString()} />}
       {/* One remark box appears only when it is past 10:00 and today's checklist has not been sent. */}
       <SubmitForm action={submitChecklist} late={late.late} reasonLabel="Remarks (required: the checklist is being sent after 10:00)" submitLabel="Submit checklist">

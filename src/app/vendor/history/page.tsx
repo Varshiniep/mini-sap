@@ -4,6 +4,7 @@ import { prisma } from "@/lib/db";
 import { DataTable, PageHeader, Pager, Badge } from "@/components/ui";
 import { MODULES, MODULE_LABEL } from "@/components/screens/compliance";
 import { fmtDate, fmtDateTime, qs } from "@/lib/format";
+import { AlertsHistoryTabs } from "../alerts/tabs";
 
 const PAGE = 40;
 
@@ -13,7 +14,7 @@ export default async function Page({ searchParams }: PageProps<"/vendor/history"
   const page = Math.max(1, Number(sp.page) || 1);
   const where = {
     vendor_id: s.vendorId!,
-    ...(sp.module && (MODULES as readonly string[]).includes(sp.module) ? { module_code: sp.module } : {}),
+    ...(sp.module && [...MODULES, "MAT_REQ_PLAN"].includes(sp.module) ? { module_code: sp.module } : {}),
     ...(sp.date && /^\d{4}-\d{2}-\d{2}$/.test(sp.date) ? { reporting_date: new Date(sp.date) } : {}),
   };
   const [total, rows] = await Promise.all([
@@ -22,10 +23,11 @@ export default async function Page({ searchParams }: PageProps<"/vendor/history"
   ]);
   return (
     <div>
+      <AlertsHistoryTabs active="history" />
       <PageHeader title="Submission History" subtitle="Every submission is kept. A new update adds a version; nothing is replaced." />
       <form className="mb-3 flex gap-2 text-sm">
         <select name="module" defaultValue={sp.module ?? ""} className="rounded-md border border-slate-300 px-2 py-1.5">
-          <option value="">All modules</option>{MODULES.map((m) => <option key={m} value={m}>{MODULE_LABEL[m]}</option>)}
+          <option value="">All modules</option>{[...MODULES, "MAT_REQ_PLAN"].map((m) => <option key={m} value={m}>{MODULE_LABEL[m]}</option>)}
         </select>
         <input type="date" name="date" defaultValue={sp.date ?? ""} className="rounded-md border border-slate-300 px-2 py-1.5" />
         <button className="rounded-md bg-brand-600 px-3 py-1.5 text-white">Filter</button>

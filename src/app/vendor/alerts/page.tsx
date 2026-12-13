@@ -4,6 +4,7 @@ import { prisma } from "@/lib/db";
 import { PageHeader, Badge, Pager } from "@/components/ui";
 import { fmtDateTime, qs } from "@/lib/format";
 import { markRead } from "./actions";
+import { AlertsHistoryTabs } from "./tabs";
 
 const PAGE = 30;
 const TYPE_LABEL: Record<string, string> = { STAGE1_ALERT: "Stage 1 alert", STAGE2_ESCALATION: "Stage 2 escalation" };
@@ -20,7 +21,8 @@ export default async function Page({ searchParams }: PageProps<"/vendor/alerts">
   ]);
   return (
     <div className="space-y-4">
-      <PageHeader title="Alerts & Notifications" subtitle={`${unread} unread`} actions={
+      <AlertsHistoryTabs active="alerts" />
+      <PageHeader title="Alerts & Notifications" subtitle={`${unread} unread · daily checklist reminders are sent to your e-mail at 10:01 and 10:31 IST`} actions={
         <form action={markRead}><input type="hidden" name="id" value="all" /><button className="rounded-md border border-slate-200 bg-white px-3 py-1.5 text-sm hover:bg-slate-50">Mark all read</button></form>
       } />
       <div className="flex gap-2 text-sm">

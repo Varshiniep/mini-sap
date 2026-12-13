@@ -4,7 +4,7 @@
 
 export type PortalRole = "VENDOR" | "MRP" | "CHIEF_MRP" | "ADMIN" | "PLANNING";
 
-export type NavItem = { label: string; slug: string; phase: number; ready?: boolean };
+export type NavItem = { label: string; slug: string; phase: number; ready?: boolean; also?: string[] }; // also: other slugs that highlight this item
 
 export type Portal = {
   role: PortalRole;
@@ -21,14 +21,13 @@ export const PORTALS: Record<PortalRole, Portal> = {
     nav: [
       { label: "Dashboard", slug: "", phase: 4, ready: true },
       { label: "Production Plan", slug: "production-plan", phase: 3, ready: true },
-      { label: "Daily Material Requirement Plan", slug: "material-requirement", phase: 4, ready: true },
       { label: "FG Stock Details", slug: "fg-stock", phase: 4, ready: true },
       { label: "FG Stock Coverage Report", slug: "fg-coverage-report", phase: 5, ready: true },
       { label: "L2 Sub-Part Stock Availability", slug: "l2-stock", phase: 4, ready: true },
       { label: "KD Part Stock Availability (Weekly)", slug: "kd-stock", phase: 4, ready: true },
-      { label: "Daily 15-Parameter Checklist", slug: "checklist", phase: 4, ready: true },
-      { label: "Alerts & Notifications", slug: "alerts", phase: 4, ready: true },
-      { label: "Submission History", slug: "history", phase: 4, ready: true },
+      { label: "Daily Material Requirement Plan", slug: "material-requirement", phase: 4, ready: true },
+      { label: "Daily Checklist", slug: "checklist", phase: 4, ready: true },
+      { label: "Alerts & Submission History", slug: "alerts", phase: 4, ready: true, also: ["history"] },
       { label: "My Profile", slug: "profile", phase: 2, ready: true },
     ],
   },

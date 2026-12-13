@@ -29,6 +29,8 @@ export default async function Page() {
       department: r.department,
       values: r.values,
       coverageDays: r.coverageDays,
+      threeDay: r.threeDay,
+      plan: r.plan,
       updatedOn: at ? at.toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric", timeZone: IST }) : null,
       updatedTime: at ? at.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", second: "2-digit", timeZone: IST }) : null,
     };

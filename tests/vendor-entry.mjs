@@ -258,6 +258,12 @@ async function fillDelayIfShown(page) {
 
   await page.goto(`${BASE}/vendor/alerts`);
   ok((await page.locator("h1").innerText()) === "Alerts & Notifications", "alerts page renders");
+  ok((await page.locator("[data-tabs] a").allInnerTexts()).join("|") === "Alerts & Notifications|Submission History", "alerts and submission history are one menu item with two tabs");
+  await page.locator("[data-tabs] a", { hasText: "Submission History" }).click();
+  await page.waitForURL(/\/vendor\/history/);
+  ok(/Alerts & Submission History/.test(await page.locator('aside a[class*="bg-white/15"]').innerText()), "the combined menu item stays highlighted on Submission History");
+  const menu = (await page.locator("aside nav a").allInnerTexts()).map((t) => t.trim());
+  ok(menu.join("|") === "Dashboard|Production Plan|FG Stock Details|FG Stock Coverage Report|L2 Sub-Part Stock Availability|Daily Material Requirement Plan|Daily Checklist|Alerts & Submission History|My Profile", `vendor menu in the final order: ${menu.join(" > ")}`);
   await ctx.close();
 }
 
@@ -268,7 +274,7 @@ async function fillDelayIfShown(page) {
   const body = await page.locator("body").innerText();
   ok(!/Coverage summary|Coverage and risk by part|CRITICAL HOURS|STOCK-OUT/i.test(body), "no coverage summary or colour bands for vendors");
   const head = (await page.locator("thead").innerText()).replace(/\s+/g, " ").toUpperCase();
-  const cols = ["S.NO", "MATERIAL NO", "BUYER DEPARTMENT", "VICINITY", "REGION", "VILLAGE", "TOWN", "DISTRICT", "STATE", "CATEGORY", "TOTAL STOCK", "SUB-PART STOCK", "T1 VENDOR STOCK", "COVERAGE DAYS", "UPDATED ON", "✓"];
+  const cols = ["S.NO", "MATERIAL NO", "BUYER DEPARTMENT", "VICINITY", "REGION", "VILLAGE", "TOWN", "DISTRICT", "STATE", "CATEGORY", "TOTAL STOCK", "SUB-PART STOCK", "T1 VENDOR STOCK", "3-DAY PLAN", "D+1", "D+2", "D+3", "D+4", "COVERAGE DAYS", "UPDATED ON", "✓"];
   const order = cols.map((c) => head.indexOf(c));
   ok(order.every((i, j) => i >= 0 && (j === 0 || i > order[j - 1])), `report columns in the asked order: ${head}`);
   ok(!/TIMESTAMP/.test(head), "no separate timestamp column");

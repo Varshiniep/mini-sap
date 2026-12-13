@@ -15,7 +15,8 @@ export function Sidebar({ base, title, nav }: { base: string; title: string; nav
       <nav className="flex-1 space-y-0.5 overflow-y-auto p-3">
         {nav.map((item) => {
           const href = item.slug ? `${base}/${item.slug}` : base;
-          const active = item.slug ? path === href || path.startsWith(href + "/") : path === base;
+          const hrefs = [href, ...(item.also ?? []).map((a) => `${base}/${a}`)];
+          const active = item.slug ? hrefs.some((h) => path === h || path.startsWith(h + "/")) : path === base;
           return (
             <Link
               key={href}

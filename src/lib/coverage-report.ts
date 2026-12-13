@@ -1,6 +1,7 @@
 import "server-only";
 import { prisma } from "@/lib/db";
 import { fgRows } from "@/lib/vendor-data";
+import { savedThreeDayPlans } from "@/lib/mat-req-plan";
 
 export const REPORT_FIELDS = [
   { key: "total", label: "Total stock" },
@@ -17,6 +18,8 @@ export type CoverageReportRow = {
   department: string;
   values: (number | null)[];   // today's latest total / sub-part / T1 vendor stock
   coverageDays: number | null; // today's latest, whole days
+  threeDay: number;            // 3-day plan (Daily Material Requirement Plan when saved, else plan D+0..D+2)
+  plan: (number | null)[];     // plan requirement D+1..D+4
   savedAt: string | null;      // last save of this material (any day), ISO
 };
 
@@ -45,7 +48,8 @@ export async function vendorLocation(vendorId: string): Promise<VendorLocation |
 export async function coverageReportRows(vendorId: string, date: string): Promise<CoverageReportRow[]> {
   const base = await fgRows(vendorId, date);
   if (base.length === 0) return [];
-  const [latest, saved] = await Promise.all([
+  const ids = base.map((r) => r.allocation_id);
+  const [latest, saved, plan, matReq] = await Promise.all([
     prisma.$queryRaw<{ allocation_id: string; total: unknown; subt1: unknown; t1v: unknown; days: number | null }[]>`
       SELECT DISTINCT ON (x.allocation_id) x.allocation_id, x.total_stock_qty AS total, x.subpart_t1_stock_qty AS subt1,
              x.t1_vendor_stock_qty AS t1v, x.coverage_days AS days
@@ -59,11 +63,25 @@ export async function coverageReportRows(vendorId: string, date: string): Promis
       JOIN vendor_ops.vendor_submission s ON s.submission_id = x.submission_id
       WHERE x.vendor_id = ${vendorId}::uuid AND s.status IN ('SUBMITTED','VALIDATED')
       GROUP BY 1`,
+    prisma.$queryRaw<{ allocation_id: string; k: number; q: unknown }[]>`
+      SELECT l.allocation_id, (l.requirement_date - ${date}::date) AS k, sum(l.requirement_qty) AS q
+      FROM planning.production_plan_line l
+      JOIN planning.production_plan_version v ON v.plan_version_id = l.plan_version_id AND v.status = 'ACTIVE'
+      WHERE l.allocation_id = ANY(${ids}::uuid[]) AND l.requirement_date BETWEEN ${date}::date AND ${date}::date + 4
+      GROUP BY 1, 2`,
+    savedThreeDayPlans(vendorId, date),
   ]);
+  const planBy = new Map<string, (number | null)[]>();
+  for (const p of plan) {
+    const arr = planBy.get(p.allocation_id) ?? Array(5).fill(null);
+    arr[Number(p.k)] = n(p.q);
+    planBy.set(p.allocation_id, arr);
+  }
   const latestBy = new Map(latest.map((l) => [l.allocation_id, l]));
   const savedBy = new Map(saved.map((s) => [s.allocation_id, s.at.toISOString()]));
   return base.map((r) => {
     const l = latestBy.get(r.allocation_id);
+    const p = planBy.get(r.allocation_id) ?? Array(5).fill(null);
     return {
       allocationId: r.allocation_id,
       planLineId: r.plan_line_id,
@@ -73,6 +91,8 @@ export async function coverageReportRows(vendorId: string, date: string): Promis
       department: r.shop_name,
       values: l ? [n(l.total), n(l.subt1), n(l.t1v)] : [null, null, null],
       coverageDays: l?.days ?? null,
+      threeDay: matReq.get(r.allocation_id) ?? ((p[0] ?? 0) + (p[1] ?? 0) + (p[2] ?? 0)),
+      plan: p.slice(1, 5),
       savedAt: savedBy.get(r.allocation_id) ?? null,
     };
   });
