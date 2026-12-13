@@ -3,7 +3,7 @@ import { requireRole } from "@/lib/dal";
 import { businessToday } from "@/lib/scope";
 import { PageHeader, Card, Kpi, FilterBar, FilterField, HeatBadge, Note, inputCls } from "@/components/ui";
 import { PlantSelect } from "@/components/plant-select";
-import { colourOf, heatCounts, HeatLegend, partHeatmap, PartHeatmapGrid, RISK_CATEGORIES, RISK_LABEL, vendorHeatmap, VendorHeatmapGrid } from "@/components/screens/risk";
+import { colourOf, heatCounts, HeatLegend, partHeatmap, PartHeatmapGrid, RISK_CATEGORIES, RISK_LABEL, riskValue, vendorHeatmap, VendorHeatmapGrid } from "@/components/screens/risk";
 import { departmentDay } from "@/lib/chief";
 import { lastAssessedDay, partRisks } from "@/lib/chief-risks";
 import { plantCodes } from "@/lib/mrp-fg-coverage";
@@ -58,7 +58,7 @@ export default async function Page({ searchParams }: PageProps<"/chief/heatmap">
       {assessed && assessed !== date && <Note>The risk assessment for {fmtDate(date)} has not run yet, so the heatmap shows the latest assessment from {fmtDate(assessed)}. Live coverage for {fmtDate(date)} is on the Consolidated MRP Reports page.</Note>}
       {!assessed && <Note>No risk assessment in the 7 days up to {fmtDate(date)}.</Note>}
       <div data-heat-kpis className="grid gap-4 sm:grid-cols-5">
-        <Kpi label="Red vendors" value={c.RED} /><Kpi label="Orange" value={c.ORANGE} hint="Potential shortage" /><Kpi label="Yellow" value={c.YELLOW} /><Kpi label="Green" value={c.GREEN} /><Kpi label="Grey" value={c.GREY} hint="Data missing / pending" />
+        <Kpi label="Critical" value={<span className="text-red-600">{c.RED}</span>} hint="vendors" /><Kpi label="Potential shortage" value={<span className="text-orange-500">{c.ORANGE}</span>} hint="vendors" /><Kpi label="Watch" value={<span className="text-amber-500">{c.YELLOW}</span>} hint="vendors" /><Kpi label="OK" value={<span className="text-emerald-600">{c.GREEN}</span>} hint="vendors" /><Kpi label="Data missing / pending" value={<span className="text-slate-400">{c.GREY}</span>} hint="vendors" />
       </div>
       <Card title={`Vendors (${rows.length}, worst part per category)`} actions={<HeatLegend />}>
         <div data-heat-vendors><VendorHeatmapGrid rows={rows} hrefFor={(r) => "/chief/heatmap" + qs(base, { open: r.vendor_code })} /></div>
@@ -68,7 +68,7 @@ export default async function Page({ searchParams }: PageProps<"/chief/heatmap">
           <PartHeatmapGrid rows={pickedParts} />
         </Card>
       )}
-      <Card title={`Part-level risks (${parts.length}${parts.length === 500 ? "+" : ""}${material ? "" : ", orange and red"})`}>
+      <Card title={`Part-level risks (${parts.length}${parts.length === 500 ? "+" : ""}${material ? "" : ", at risk only"})`}>
         {parts.length === 0 ? <p className="text-sm text-slate-500">No part risks for these filters.</p> : (
           <div className="max-h-[60vh] overflow-auto">
             <table data-heat-parts className="w-full border-collapse">
@@ -82,7 +82,7 @@ export default async function Page({ searchParams }: PageProps<"/chief/heatmap">
                     <td className={td}>{p.plantCode}</td>
                     <td className={td}>{p.shopName}</td>
                     <td className={td}>{RISK_LABEL[p.category] ?? p.category}</td>
-                    <td className={td}><HeatBadge colour={colourOf(p.sev)} /></td>
+                    <td className={td}><HeatBadge colour={colourOf(p.sev)}>{riskValue(p.category, p.reason)}</HeatBadge></td>
                     <td className={`${td} max-w-80 truncate`} title={p.reason ?? ""}>{p.reason}</td>
                     <td className={td}><Link className="text-brand-600 hover:underline" href={src(p.vendorCode, p.category)}>Open</Link></td>
                   </tr>

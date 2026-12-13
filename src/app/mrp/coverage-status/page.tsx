@@ -49,7 +49,7 @@ export default async function Page({ searchParams }: PageProps<"/mrp/coverage-st
         <Kpi label="Vendors reported" value={`${vendorsReported} / ${picked.length}`} />
         <Kpi label="Materials reported" value={`${reported.length} / ${rows.length}`} />
         <Kpi label="Below D+2 (red)" value={count("RED")} />
-        <Kpi label="Exactly D+2 (orange)" value={count("ORANGE")} />
+        <Kpi label="Exactly D+2" value={count("ORANGE")} />
         <Kpi label="Above D+2 (green)" value={count("GREEN")} />
       </div>
       <Card title={`FG stock details on ${fmtDate(date)}`}>

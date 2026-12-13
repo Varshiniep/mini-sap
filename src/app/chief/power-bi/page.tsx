@@ -61,7 +61,7 @@ export default async function Page({ searchParams }: PageProps<"/chief/power-bi"
         <div className="grid gap-4 sm:grid-cols-3 lg:grid-cols-6">
           <Kpi label="Vendors" value={vendors.length} />
           <Kpi label="FG updated" value={count(vendors, (v) => v.updated)} hint={`${count(vendors, (v) => !v.updated)} pending`} />
-          <Kpi label="Red / orange vendors" value={`${count(vendors, (v) => v.fgColour === "RED")} / ${count(vendors, (v) => v.fgColour === "ORANGE")}`} />
+          <Kpi label="Vendors below / at D+2" value={`${count(vendors, (v) => v.fgColour === "RED")} / ${count(vendors, (v) => v.fgColour === "ORANGE")}`} />
           <Kpi label="KD below 35 days" value={count(vendors, (v) => v.kdColour === "RED")} />
           <Kpi label="Checklist on time" value={count(vendors, (v) => v.checklist === "ON_TIME")} />
           <Kpi label="10:31 escalations" value={count(vendors, (v) => !!v.stage2At)} />
@@ -71,8 +71,8 @@ export default async function Page({ searchParams }: PageProps<"/chief/power-bi"
           <Card title="Checklist today"><PieChart title="Checklist" slices={[{ label: "On time", value: count(vendors, (v) => v.checklist === "ON_TIME"), color: C.green }, { label: "In grace", value: count(vendors, (v) => v.checklist === "GRACE"), color: C.yellow }, { label: "After 10:31", value: count(vendors, (v) => v.checklist === "AFTER"), color: C.orange }, { label: "Not submitted", value: count(vendors, (v) => v.checklist === "NOT"), color: C.red }]} /></Card>
           <Card title="MRP reports today"><PieChart title="MRP reports" unit="MRPs" slices={[{ label: "Reviewed", value: count(byMrp, (m) => m.report?.status === "REVIEWED"), color: C.green }, { label: "Submitted", value: count(byMrp, (m) => !!m.report && m.report.status !== "REVIEWED"), color: C.blue }, { label: "Not submitted", value: count(byMrp, (m) => !m.report), color: C.red }]} /></Card>
         </div>
-        <Card title="Red and orange heatmap vendors, last 14 days">
-          <StackedBarChart title="Heatmap trend" categories={trend.map((t) => short(t.d))} series={[{ label: "Red", color: C.red, values: trend.map((t) => t.red_vendors) }, { label: "Orange", color: C.orange, values: trend.map((t) => t.orange_vendors) }]} />
+        <Card title="Heatmap vendors at risk, last 14 days">
+          <StackedBarChart title="Heatmap trend" categories={trend.map((t) => short(t.d))} series={[{ label: "Critical", color: C.red, values: trend.map((t) => t.red_vendors) }, { label: "Potential shortage", color: C.orange, values: trend.map((t) => t.orange_vendors) }]} />
         </Card>
       </>
     );
@@ -209,8 +209,8 @@ export default async function Page({ searchParams }: PageProps<"/chief/power-bi"
         {assessed && assessed !== date && <Note>Latest risk assessment: {fmtDate(assessed)}.</Note>}
         <Card title="Vendors by risk category and colour">
           <StackedBarChart title="Risk categories" categories={cats} series={[
-            { label: "Red", color: C.red, values: RISK_CATEGORIES.map((c) => n(c, "RED")) },
-            { label: "Orange", color: C.orange, values: RISK_CATEGORIES.map((c) => n(c, "ORANGE")) },
+            { label: "Critical", color: C.red, values: RISK_CATEGORIES.map((c) => n(c, "RED")) },
+            { label: "Potential shortage", color: C.orange, values: RISK_CATEGORIES.map((c) => n(c, "ORANGE")) },
             { label: "Yellow", color: C.yellow, values: RISK_CATEGORIES.map((c) => n(c, "YELLOW")) },
             { label: "Green", color: C.green, values: RISK_CATEGORIES.map((c) => n(c, "GREEN")) },
             { label: "Grey", color: C.grey, values: RISK_CATEGORIES.map((c) => n(c, "GREY")) },
@@ -275,7 +275,7 @@ export default async function Page({ searchParams }: PageProps<"/chief/power-bi"
             { label: "Clarification / investigation", value: count(fa, (f) => f.review_status === "CLARIFICATION_REQUESTED"), color: C.red },
           ]} /></Card>
         </div>
-        <p className="text-sm"><Link className="text-brand-600 hover:underline" href="/chief/plan-changes">Open Production Plan Change Reports</Link></p>
+        <p className="text-sm"><Link className="text-brand-600 hover:underline" href="/chief/plan-changes">Open Production Plan Feasibility</Link></p>
       </>
     );
   }
@@ -331,8 +331,8 @@ export default async function Page({ searchParams }: PageProps<"/chief/power-bi"
             { key: "m", header: "Not submitted", align: "right", cell: (t) => t.missed },
             { key: "s1", header: "10:01 alerts", align: "right", cell: (t) => t.stage1 },
             { key: "s2", header: "10:31 escalations", align: "right", cell: (t) => t.stage2 },
-            { key: "r", header: "Red vendors", align: "right", cell: (t) => t.red_vendors },
-            { key: "or", header: "Orange vendors", align: "right", cell: (t) => t.orange_vendors },
+            { key: "r", header: "Critical vendors", align: "right", cell: (t) => t.red_vendors },
+            { key: "or", header: "Potential shortage vendors", align: "right", cell: (t) => t.orange_vendors },
           ]} />
         </Card>
       </>
@@ -342,7 +342,7 @@ export default async function Page({ searchParams }: PageProps<"/chief/power-bi"
   const grain = await prisma.$queryRaw<{ fact_name: string; grain: string; relate_on: string }[]>`SELECT fact_name, grain, relate_on FROM reporting.vw_fact_grain ORDER BY fact_name`;
   return (
     <div className="space-y-4">
-      <PageHeader title="Power BI Analytics" subtitle={`${PAGES[pageNo - 1]} · ${fmtDate(from)} to ${fmtDate(date)}${plant ? ` · ${plant}` : ""}${mrp ? ` · ${mrp.mrp_code}` : ""}${vendorCode ? ` · ${vendorCode}` : ""}`}
+      <PageHeader title="Analytics Report" subtitle={`${PAGES[pageNo - 1]} · ${fmtDate(from)} to ${fmtDate(date)}${plant ? ` · ${plant}` : ""}${mrp ? ` · ${mrp.mrp_code}` : ""}${vendorCode ? ` · ${vendorCode}` : ""}`}
         actions={<ExportButtons csvHref={`/chief/export${qs({ date, plant, mrp: mrp?.mrp_code, vendor: vendorCode }, { kind: "vendors" })}`} label="vendors" />} />
       <nav data-bi-pages className="flex flex-wrap gap-1 border-b border-slate-200">
         {PAGES.map((p, i) => (

@@ -17,7 +17,7 @@ const ACCOUNTS = {
     "/mrp/plan-feasibility", "/mrp/plan-feasibility?plan=change:PCR-2026-12-001"],
   CHIEF01: ["/chief", "/chief/profile", "/chief/heatmap", "/chief/heatmap?vendor=V005", "/chief/mrp-reports", "/chief/mrp-reports?mrp=MRP001&date=2026-12-11",
     "/chief/consolidated", "/chief/checklist-alerts", "/chief/checklist-alerts?vendor=V005&date=2026-12-11", "/chief/plan-changes", "/chief/power-bi",
-    "/chief/management-reports", "/chief/vendor-analysis?days=60", "/chief/archive", "/chief/archive?type=MRP_DAILY&mrp=MRP002",
+    "/chief/management-reports", "/chief/vendor-analysis?days=60", "/chief/fg-coverage", "/chief/mrp-reports/analytics?mrp=MRP002", "/chief/archive", "/chief/archive?type=MRP_DAILY&mrp=MRP002",
     "/chief/heatmap?category=L2&plant=HVF1", "/chief/heatmap?material=100", "/chief/consolidated?vendor=V001", "/chief/plan-changes?change=PCR-2026-12-001",
     ...Array.from({ length: 10 }, (_, i) => `/chief/power-bi?page=${i + 1}`)],
   ADMIN01: ["/admin", "/admin/users", "/admin/mrps", "/admin/settings", "/admin/profile", "/admin/roles", "/admin/audit", "/admin/audit?action=SUBMIT"],
@@ -213,7 +213,7 @@ for (const id of ["MRP002", "MRP003"]) {
   await login(page, "CHIEF01");
   await page.goto(`${BASE}/chief`);
   ok(await page.locator("[data-chief-kpis] > *").count() === 10, "Chief dashboard shows the 10 KPIs");
-  for (const kind of ["management", "consolidated", "mrp-daily&mrp=MRP001", "plan-change&change=PCR-2026-12-001", "vendor-analysis&days=30"]) {
+  for (const kind of ["management", "consolidated", "mrp-daily&mrp=MRP001", "plan-change&change=PCR-2026-12-001", "vendor-analysis&days=30", "mrp-analytics&mrp=MRP001&days=14", "fg-coverage"]) {
     const r = await ctx.request.get(`${BASE}/chief/pdf?kind=${kind}`);
     const body = await r.body();
     ok(r.status() === 200 && body.subarray(0, 5).toString() === "%PDF-", `Chief ${kind.split("&")[0]} report downloads as a PDF`);
@@ -248,8 +248,15 @@ for (const id of ["MRP002", "MRP003"]) {
   ok(await page.locator("[data-mgmt-section]").count() === 12, "management report has sections A to L");
   const mg = await page.request.get(`${BASE}/chief/export?kind=management&date=2026-12-11`);
   ok(mg.ok() && (await mg.text()).includes("L Conclusion"), "management report downloads as Excel (CSV)");
+  await page.goto(`${BASE}/chief/fg-coverage`);
+  ok(await page.locator("[data-fgc-kpis]").count() === 1 && await page.locator("[data-fgc-mrp] tbody tr").count() > 1 && await page.locator("[data-fgc-matrix] tbody tr").count() > 5, "consolidated FG coverage report shows KPIs, MRP-wise status and the coverage matrix");
   await page.goto(`${BASE}/chief/vendor-analysis`);
   ok(await page.getByText(/worst first/i).count() === 0 && await page.locator("[data-vendor-observations] li").count() > 0, "vendor analysis is descriptive, with no ranking");
+  await page.goto(`${BASE}/chief/mrp-reports`);
+  await page.locator("[data-mrp-analytics-links] a").first().click();
+  await page.waitForURL(/\/chief\/mrp-reports\/analytics/);
+  ok(await page.locator("[data-coverage-kpis]").count() === 1 && await page.locator("[data-coverage-matrix] tbody tr").count() > 1 && await page.locator("[data-mrp-kpis]").count() === 1, "clicking an MRP opens its analytics (coverage report, updates, parameters, L2, KD)");
+  await page.goto(`${BASE}/chief/vendor-analysis`);
   ok(await page.locator("[data-coverage-trend] tbody tr").count() > 0 && await page.locator("[data-vendor-kpis]").count() === 1, "vendor analysis shows KPIs and the FG coverage trend");
   await ctx.close();
 }

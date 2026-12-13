@@ -81,8 +81,8 @@ export async function managementReport(date: string, preparedBy: string, remarks
 
   const K: ManagementReport["K"] = [
     { label: "FG updated", today: f.fgUpdated, previous: p.fgUpdated },
-    { label: "Red vendors", today: f.red, previous: p.red },
-    { label: "Orange vendors", today: f.orange, previous: p.orange },
+    { label: "Vendors below D+2", today: f.red, previous: p.red },
+    { label: "Vendors at D+2", today: f.orange, previous: p.orange },
     { label: "KD below 35 days", today: f.kdRed, previous: p.kdRed },
     { label: "Checklist on time", today: f.onTime, previous: p.onTime },
     { label: "Checklist not submitted", today: f.notSubmitted, previous: p.notSubmitted },

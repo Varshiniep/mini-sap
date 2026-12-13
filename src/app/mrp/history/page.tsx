@@ -66,7 +66,7 @@ export default async function Page({ searchParams }: PageProps<"/mrp/history">) 
         <Card title="Vendors at risk by day (FG / L2 / KD)">
           <StackedBarChart title="Vendors at risk by day" height={200} categories={cats} series={[
             { label: "Red (worst part)", color: RED, values: byDay.map((d) => d.red_vendors) },
-            { label: "Orange (worst part)", color: ORANGE, values: byDay.map((d) => d.orange_vendors) },
+            { label: "Potential shortage (worst part)", color: ORANGE, values: byDay.map((d) => d.orange_vendors) },
           ]} />
         </Card>
         <Card title="Checklist red points by vendor">

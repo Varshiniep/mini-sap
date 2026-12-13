@@ -15,8 +15,8 @@ function describe(r: PerfRow, t: CoverageTrend | undefined) {
   const s = [parts.join(", ") + "."];
   if (r.stage1 || r.stage2) s.push(`${r.stage1} alerts at 10:01 and ${r.stage2} escalations at 10:31.`);
   if (r.avg_submit) s.push(`Usual checklist time ${r.avg_submit}.`);
-  if (r.red_points) s.push(`${r.red_points} red checklist answers.`);
-  if (r.red_heat_days) s.push(`Red on the risk heatmap on ${r.red_heat_days} days.`);
+  if (r.red_points) s.push(`${r.red_points} checklist answers outside norm.`);
+  if (r.red_heat_days) s.push(`Critical on the risk heatmap on ${r.red_heat_days} days.`);
   if (r.late_modules) s.push(`${r.late_modules} other updates sent late.`);
   if (t?.latest) s.push(`FG coverage averaged D+${t.avgDays} over ${t.reported} reported days; latest D+${t.latest.avgDays} with ${t.latest.low} of ${t.latest.parts} parts at or below D+2 (${t.direction.toLowerCase()}).`);
   else s.push("No FG coverage report in the period.");

@@ -23,7 +23,7 @@ function MrpStrip({ m }: { m: MrpDayRow }) {
     <div className="grid gap-3 sm:grid-cols-3 lg:grid-cols-6">
       <Kpi label="Assigned vendors" value={m.vendors} />
       <Kpi label="FG updated" value={`${m.fgUpdated} / ${m.vendors}`} />
-      <Kpi label="Red / orange / green" value={`${m.red} / ${m.orange} / ${m.green}`} hint={`${m.notReported} not reported`} />
+      <Kpi label="Below / at / above D+2" value={<span><span className="text-red-600">{m.red}</span> / <span className="text-orange-500">{m.orange}</span> / <span className="text-emerald-600">{m.green}</span></span>} hint={`${m.notReported} not reported`} />
       <Kpi label="Checklist not submitted" value={m.ck.NOT} hint={`${m.ck.GRACE} in grace · ${m.ck.AFTER} after 10:31`} />
       <Kpi label="10:01 / 10:31 alerts" value={`${m.stage1} / ${m.stage2}`} />
       <Kpi label="Open follow-ups" value={m.followupsOpen} />
@@ -52,6 +52,14 @@ export default async function Page({ searchParams }: PageProps<"/chief/mrp-repor
   return (
     <div className="space-y-4">
       <PageHeader title="Individual MRP Reports" subtitle={`${mrp ? `${mrp.mrp_code} · ${mrp.mrp_name}` : "Every MRP"} · ${fmtDate(date)}`} />
+      <div data-mrp-analytics-links className="flex flex-wrap items-center gap-2">
+        <span className="text-sm text-slate-600">Analytics for one MRP:</span>
+        {dept.byMrp.map((m) => (
+          <Link key={m.mrpId} href={`/chief/mrp-reports/analytics?mrp=${m.mrpCode}&date=${date}`} className="rounded-lg border border-brand-600/40 bg-white px-3 py-1.5 text-sm text-brand-700 shadow-sm hover:bg-brand-50">
+            <span className="font-semibold">{m.mrpCode}</span> {m.mrpName} · {m.vendors} vendors →
+          </Link>
+        ))}
+      </div>
       <FilterBar>
         <FilterField label="Date"><input type="date" name="date" defaultValue={date} max={today} className={inputCls} /></FilterField>
         <FilterField label="MRP">
@@ -67,7 +75,7 @@ export default async function Page({ searchParams }: PageProps<"/chief/mrp-repor
           : dept.vendors.filter((v) => v.mrpCode === m.mrpCode);
         return (
           <Card key={m.mrpId} title={<span data-mrp-report={m.mrpCode}>{m.mrpCode} · {m.mrpName}</span>}
-            actions={<ExportButtons csvHref={`/chief/export?kind=vendors&mrp=${m.mrpCode}&date=${date}`} label="vendor table" pdfHref={`/chief/pdf?kind=mrp-daily&mrp=${m.mrpCode}&date=${date}`} pdfLabel="Download PDF" />}>
+            actions={<div className="flex flex-wrap items-center gap-2"><Link href={`/chief/mrp-reports/analytics?mrp=${m.mrpCode}&date=${date}`} className="rounded border border-brand-600 bg-brand-600 px-3 py-1.5 text-sm text-white hover:bg-brand-700 print:hidden">View analytics</Link><ExportButtons csvHref={`/chief/export?kind=vendors&mrp=${m.mrpCode}&date=${date}`} label="vendor table" pdfHref={`/chief/pdf?kind=mrp-daily&mrp=${m.mrpCode}&date=${date}`} pdfLabel="Download PDF" /></div>}>
             <div className="space-y-3">
               {latest ? <ReportHeader r={latest} /> : (
                 <p className="text-sm"><Badge tone="red">not submitted</Badge> <span className="text-slate-600">{m.mrpName} has not sent the {fmtDate(date)} report yet. Live figures are shown below.</span></p>

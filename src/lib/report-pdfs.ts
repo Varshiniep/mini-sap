@@ -17,9 +17,9 @@ export async function dailyReportPdf(opts: { vendorIds: string[]; mrpLabel: stri
     subtitle: `${fmtDate(date)} · MRP ${opts.mrpLabel} · ${rows.length} vendors`,
     footer: `HMIL Mini-SAP · generated ${fmtDateTime(new Date())} by ${opts.userName}`,
   });
-  doc.kv([["Vendors", rows.length], ["Updated", `${updated} of ${rows.length}`], ["Not updated", rows.length - updated], ["FG below D+2 (red)", red], ["FG at D+2 (orange)", orange], ["Total parts", totalParts]], 6,
+  doc.kv([["Vendors", rows.length], ["Updated", `${updated} of ${rows.length}`], ["Not updated", rows.length - updated], ["FG below D+2", red], ["FG at D+2", orange], ["Total parts", totalParts]], 6,
     [undefined, C.LIGHT_GREEN, rows.length - updated ? C.LIGHT_RED : undefined, red ? C.LIGHT_RED : undefined, orange ? C.LIGHT_AMBER : undefined, undefined]);
-  doc.text(`Criteria - LP / FG parts (minimum D+${LP_MIN_DAYS}): red below D+${LP_MIN_DAYS}, orange exactly D+${LP_MIN_DAYS} (critical tomorrow), green above. KD parts (${KD_MIN_DAYS} to ${KD_NORM_TOP} days): red below ${KD_MIN_DAYS} days, orange ${KD_MIN_DAYS} to ${KD_NORM_TOP} days, green above ${KD_NORM_TOP} days. FG coverage is the lowest coverage the vendor entered across their parts (D+N).`, { size: 8, color: C.MUTED });
+  doc.text(`Criteria - LP / FG parts (minimum D+${LP_MIN_DAYS}): cell colours mark below D+${LP_MIN_DAYS} (critical), exactly D+${LP_MIN_DAYS} (critical tomorrow) and above. KD parts (${KD_MIN_DAYS} to ${KD_NORM_TOP} days): below ${KD_MIN_DAYS} days, ${KD_MIN_DAYS} to ${KD_NORM_TOP} days, above ${KD_NORM_TOP} days. FG coverage is the lowest coverage the vendor entered across their parts (D+N).`, { size: 8, color: C.MUTED });
 
   const fill = (c: string | null) => (c ? C[c] : undefined);
   doc.heading(`Vendor stock coverage status on ${fmtDate(date)}`);

@@ -2,7 +2,8 @@ import Link from "next/link";
 import { requireRole } from "@/lib/dal";
 import { prisma } from "@/lib/db";
 import { businessToday } from "@/lib/scope";
-import { PageHeader, Card, Kpi, FilterBar, FilterField, Badge, inputCls } from "@/components/ui";
+import { PageHeader, Card, Kpi, FilterBar, FilterField, Badge, Dot, inputCls } from "@/components/ui";
+import { PieChart } from "@/components/pie-chart";
 import { PlantSelect } from "@/components/plant-select";
 import { ExportButtons } from "@/components/export-buttons";
 import { AlertList, checklistAlerts, ChecklistHistory14, checklistHistory14, checklistResponses, ResponseTable, type History14Row } from "@/components/screens/checklist";
@@ -78,6 +79,19 @@ export default async function Page({ searchParams }: PageProps<"/chief/checklist
         <Kpi label="10:01 alerts" value={vendors.filter((v) => v.stage1At).length} hint="to vendor and MRP" />
         <Kpi label="10:31 escalations" value={vendors.filter((v) => v.stage2At).length} hint="to you" />
       </div>
+      <div data-ck-pies className="grid gap-4 lg:grid-cols-2">
+        <Card title={`Checklist submission on ${fmtDate(date)}`}>
+          <PieChart title="Checklist submission" slices={[
+            { label: "On time", value: count("ON_TIME"), color: "#10b981" }, { label: "In grace", value: count("GRACE"), color: "#facc15" },
+            { label: "After 10:31", value: count("AFTER"), color: "#f97316" }, { label: "Not submitted", value: count("NOT"), color: "#ef4444" }]} />
+        </Card>
+        <Card title={`Alerts on ${fmtDate(date)}`}>
+          <PieChart title="Alerts" slices={[
+            { label: "No alert", value: vendors.filter((v) => !v.stage1At && !v.stage2At).length, color: "#10b981" },
+            { label: "10:01 alert only", value: vendors.filter((v) => v.stage1At && !v.stage2At).length, color: "#f59e0b" },
+            { label: "Escalated at 10:31", value: vendors.filter((v) => v.stage2At).length, color: "#ef4444" }]} />
+        </Card>
+      </div>
 
       {detail && vendor && (
         <Card title={`${vendor.vendor_code} · ${vendor.vendor_name}: checklist answers on ${fmtDate(date)}`}>
@@ -86,7 +100,7 @@ export default async function Page({ searchParams }: PageProps<"/chief/checklist
         </Card>
       )}
 
-      <Card title="10:31 escalations received (last 14 days)" actions={<span className="text-xs text-slate-400">red = still open, green = vendor submitted</span>}>
+      <Card title="10:31 escalations received (last 14 days)" actions={<span className="flex items-center gap-1 text-xs text-slate-400"><Dot colour="RED" title="still open" /> still open <Dot colour="GREEN" title="vendor submitted" /> vendor submitted</span>}>
         <div data-chief-escalations className="max-h-[28rem] overflow-y-auto"><AlertList rows={alerts} markReadAction={markAlertRead} /></div>
       </Card>
 
@@ -147,8 +161,8 @@ export default async function Page({ searchParams }: PageProps<"/chief/checklist
       </Card>
 
       <div className="grid gap-4 lg:grid-cols-2">
-        <Card title="Parameters repeatedly red (14 days)">
-          {repeated.length === 0 ? <p className="text-sm text-slate-500">No red parameters in the period.</p> : (
+        <Card title="Parameters repeatedly outside norm (14 days)">
+          {repeated.length === 0 ? <p className="text-sm text-slate-500">No parameter outside norm in the period.</p> : (
             <ul className="space-y-1 text-sm">{repeated.map(([c, n]) => <li key={c} className="flex justify-between border-b border-slate-100 py-1"><span>Parameter {c}</span><span className="font-semibold">{n} vendor-days</span></li>)}</ul>
           )}
         </Card>
