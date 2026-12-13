@@ -1,0 +1,106 @@
+import Link from "next/link";
+import { requireRole } from "@/lib/dal";
+import { prisma } from "@/lib/db";
+import { businessToday } from "@/lib/scope";
+import { PageHeader, Card, FilterBar, FilterField, Badge, Kpi, inputCls } from "@/components/ui";
+import { CommentList, ReportHeader, reportComments, REPORT_TONE } from "@/components/screens/reports";
+import { CoverageStatusReport } from "@/components/screens/coverage-status-report";
+import { ExportButtons } from "@/components/export-buttons";
+import { departmentDay, type MrpDayRow } from "@/lib/chief";
+import type { VendorCoverageRow } from "@/lib/mrp-fg-coverage";
+import { addDays, fmtDate, fmtDateTime, pickDate } from "@/lib/format";
+import { reviewReport } from "../actions";
+import { ReviewForm } from "../review-form";
+
+/** The vendor table the MRP sent with the report, or null for reports sent before it was kept. */
+function savedCoverage(data: unknown): VendorCoverageRow[] | null {
+  const c = data && typeof data === "object" ? (data as { coverage?: unknown }).coverage : undefined;
+  return Array.isArray(c) ? (c as VendorCoverageRow[]) : null;
+}
+
+function MrpStrip({ m }: { m: MrpDayRow }) {
+  return (
+    <div className="grid gap-3 sm:grid-cols-3 lg:grid-cols-6">
+      <Kpi label="Assigned vendors" value={m.vendors} />
+      <Kpi label="FG updated" value={`${m.fgUpdated} / ${m.vendors}`} />
+      <Kpi label="Red / orange / green" value={`${m.red} / ${m.orange} / ${m.green}`} hint={`${m.notReported} not reported`} />
+      <Kpi label="Checklist not submitted" value={m.ck.NOT} hint={`${m.ck.GRACE} in grace · ${m.ck.AFTER} after 10:31`} />
+      <Kpi label="10:01 / 10:31 alerts" value={`${m.stage1} / ${m.stage2}`} />
+      <Kpi label="Open follow-ups" value={m.followupsOpen} />
+    </div>
+  );
+}
+
+export default async function Page({ searchParams }: PageProps<"/chief/mrp-reports">) {
+  await requireRole("CHIEF_MRP");
+  const sp = (await searchParams) as Record<string, string | undefined>;
+  const today = businessToday();
+  const date = pickDate(sp.date, today);
+  const dept = await departmentDay(date);
+  const mrp = dept.mrps.find((m) => m.mrp_code === sp.mrp);
+  const shown = mrp ? dept.byMrp.filter((m) => m.mrpId === mrp.mrp_id) : dept.byMrp;
+  const reports = await prisma.report_snapshot.findMany({
+    where: { report_type: "MRP_DAILY", report_date: new Date(date), mrp_id: { in: shown.map((m) => m.mrpId) } },
+    orderBy: [{ version_no: "desc" }],
+  });
+  const history = mrp ? await prisma.report_snapshot.findMany({
+    where: { report_type: "MRP_DAILY", mrp_id: mrp.mrp_id, report_date: { gte: new Date(addDays(date, -13)), lte: new Date(date) } },
+    orderBy: [{ report_date: "desc" }, { version_no: "desc" }],
+  }) : [];
+  const comments = await reportComments(reports.map((r) => r.report_id));
+
+  return (
+    <div className="space-y-4">
+      <PageHeader title="Individual MRP Reports" subtitle={`${mrp ? `${mrp.mrp_code} · ${mrp.mrp_name}` : "Every MRP"} · ${fmtDate(date)}`} />
+      <FilterBar>
+        <FilterField label="Date"><input type="date" name="date" defaultValue={date} max={today} className={inputCls} /></FilterField>
+        <FilterField label="MRP">
+          <select name="mrp" defaultValue={mrp?.mrp_code ?? ""} className={inputCls}><option value="">All MRPs</option>{dept.mrps.map((m) => <option key={m.mrp_id} value={m.mrp_code}>{m.mrp_code} · {m.mrp_name}</option>)}</select>
+        </FilterField>
+      </FilterBar>
+
+      {shown.map((m) => {
+        const versions = reports.filter((r) => r.mrp_id === m.mrpId);
+        const latest = versions[0];
+        const saved = latest ? savedCoverage(latest.report_data) : null;
+        const rows: VendorCoverageRow[] = saved ? saved.map((r) => ({ ...r, lastUpdated: r.lastUpdated ? new Date(r.lastUpdated) : null }))
+          : dept.vendors.filter((v) => v.mrpCode === m.mrpCode);
+        return (
+          <Card key={m.mrpId} title={<span data-mrp-report={m.mrpCode}>{m.mrpCode} · {m.mrpName}</span>}
+            actions={<ExportButtons csvHref={`/chief/export?kind=vendors&mrp=${m.mrpCode}&date=${date}`} label="vendor table" />}>
+            <div className="space-y-3">
+              {latest ? <ReportHeader r={latest} /> : (
+                <p className="text-sm"><Badge tone="red">not submitted</Badge> <span className="text-slate-600">{m.mrpName} has not sent the {fmtDate(date)} report yet. Live figures are shown below.</span></p>
+              )}
+              {latest?.sdh_details && <div className="text-xs text-slate-500">SDH: {latest.sdh_details}</div>}
+              {versions.length > 1 && <div className="text-xs text-slate-500">Earlier versions kept: {versions.slice(1).map((v) => `v${v.version_no} (${fmtDateTime(v.submitted_at)})`).join(", ")}</div>}
+              <MrpStrip m={m} />
+              <details open={!!mrp} className="rounded border border-slate-200 p-2">
+                <summary className="cursor-pointer text-sm font-medium text-brand-700">{saved ? "Vendor stock coverage status report as sent by the MRP" : "Vendor stock coverage status (live)"} · {rows.length} vendors</summary>
+                <div className="mt-3"><CoverageStatusReport rows={rows} date={date} linkBase={`/chief/consolidated`} /></div>
+              </details>
+              <CommentList items={comments.get(latest?.report_id ?? "")} />
+              {latest && (latest.status === "SUBMITTED" || latest.status === "CORRECTED") && <ReviewForm id={latest.report_id} action={reviewReport} />}
+            </div>
+          </Card>
+        );
+      })}
+
+      {mrp && (
+        <Card title={`${mrp.mrp_code}: reports in the last 14 days`}>
+          {history.length === 0 ? <p className="text-sm text-slate-400">No reports in this period.</p> : (
+            <ul className="divide-y divide-slate-100 text-sm">
+              {history.map((r) => (
+                <li key={r.report_id} className="flex flex-wrap items-center justify-between gap-2 py-1.5">
+                  <Link className="font-mono text-xs text-brand-600 hover:underline" href={`/chief/mrp-reports?mrp=${mrp.mrp_code}&date=${r.report_date.toISOString().slice(0, 10)}`}>{r.report_code}</Link>
+                  <span className="text-xs text-slate-500">{fmtDate(r.report_date)} · v{r.version_no} · sent {fmtDateTime(r.submitted_at)}</span>
+                  <Badge tone={REPORT_TONE[r.status] ?? "grey"}>{r.status.replaceAll("_", " ").toLowerCase()}</Badge>
+                </li>
+              ))}
+            </ul>
+          )}
+        </Card>
+      )}
+    </div>
+  );
+}

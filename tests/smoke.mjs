@@ -16,7 +16,9 @@ const ACCOUNTS = {
     "/mrp/checklist", `/mrp/checklist?vendor=${OWN_VENDOR}&date=2026-12-11`, "/mrp/alerts", "/mrp/alerts?open=1", "/mrp/followups", "/mrp/reports", "/mrp/history?days=30"],
   CHIEF01: ["/chief", "/chief/profile", "/chief/heatmap", "/chief/heatmap?vendor=V005", "/chief/mrp-reports", "/chief/mrp-reports?mrp=MRP001&date=2026-12-11",
     "/chief/consolidated", "/chief/checklist-alerts", "/chief/checklist-alerts?vendor=V005&date=2026-12-11", "/chief/plan-changes", "/chief/power-bi",
-    "/chief/management-reports", "/chief/vendor-analysis?days=60", "/chief/archive", "/chief/archive?type=MRP_DAILY&mrp=MRP002"],
+    "/chief/management-reports", "/chief/vendor-analysis?days=60", "/chief/archive", "/chief/archive?type=MRP_DAILY&mrp=MRP002",
+    "/chief/heatmap?category=L2&plant=HVF1", "/chief/heatmap?material=100", "/chief/consolidated?vendor=V001", "/chief/plan-changes?change=PCR-2026-12-001",
+    ...Array.from({ length: 10 }, (_, i) => `/chief/power-bi?page=${i + 1}`)],
   ADMIN01: ["/admin", "/admin/users", "/admin/mrps", "/admin/settings", "/admin/profile", "/admin/roles", "/admin/audit", "/admin/audit?action=SUBMIT"],
   PLAN01: ["/planning", "/planning/vendors", `/planning/vendors/${OTHER_VENDOR}`, "/planning/materials", "/planning/materials?type=KD", "/planning/plants", "/planning/allocations", "/planning/assignments", "/planning/production-plan?date=2026-12-14"],
 };
@@ -179,6 +181,47 @@ for (const id of ["MRP002", "MRP003"]) {
   await page.goto(`${BASE}/mrp`);
   const n = Number(((await page.locator("main").innerText()).match(/assigned with (\d+) vendors/) ?? [])[1] ?? 0);
   ok(n === 22, `${id} is assigned with 22 vendors (${n})`);
+  await ctx.close();
+}
+
+// Chief MRP portal: department reporting, escalations at 10:31 only, exports, management report.
+{
+  const ctx = await browser.newContext(); const page = await ctx.newPage();
+  await login(page, "CHIEF01");
+  await page.goto(`${BASE}/chief`);
+  ok(await page.locator("[data-chief-kpis] > *").count() === 10, "Chief dashboard shows the 10 KPIs");
+  ok(await page.locator("[data-mrp-status] tbody tr").count() === 3, "Chief dashboard lists the 3 MRPs' report status");
+  await page.goto(`${BASE}/chief/consolidated?date=2026-12-11`);
+  const vend = await page.locator("[data-consolidated-vendors] tbody tr").count();
+  const codes = await page.locator("[data-consolidated-vendors] tbody tr td:nth-child(2)").allInnerTexts();
+  ok(vend >= 66 && new Set(codes).size === vend, `consolidated vendor coverage has one row per vendor (${vend})`);
+  ok(await page.locator("[data-mrp-compare] tbody tr").count() === 3, "consolidated report compares the 3 MRPs");
+  ok(await page.locator("[data-parameter-compare] tbody tr").count() === 15, "consolidated report compares the 15 checklist parameters");
+  const csv = await page.request.get(`${BASE}/chief/export?kind=vendors&date=2026-12-11`);
+  ok(csv.ok() && (csv.headers()["content-type"] ?? "").includes("text/csv") && (await csv.text()).split("\n").length > 60, "vendor table downloads as Excel (CSV)");
+  const risks = await page.request.get(`${BASE}/chief/export?kind=risks&date=2026-12-11&mrp=MRP001`);
+  ok(risks.ok() && (await risks.text()).includes("Material No"), "material risk summary downloads as Excel (CSV)");
+  await page.goto(`${BASE}/chief/checklist-alerts?date=2026-12-11`);
+  ok(await page.locator("[data-ck-status] tbody tr").count() === vend, "checklist alerts list every vendor's status for the day");
+  ok(await page.locator("[data-ck-matrix] thead th").count() === 18, "checklist alerts show the 14-day matrix");
+  const esc = await page.locator("[data-chief-escalations]").innerText();
+  ok(esc.includes("10:31") && !/10:01 alert/i.test(esc), "Chief receives only 10:31 escalations");
+  await page.goto(`${BASE}/chief/heatmap?date=2026-12-11&category=FG_COVERAGE`);
+  ok(await page.locator("[data-heat-vendors] tbody tr").count() > 0, "heatmap filters by risk category");
+  const src = page.locator("[data-heat-parts] tbody tr a", { hasText: "Open" }).first();
+  ok(await src.count() === 1, "heatmap lists part-level risks with a link to the source");
+  if (await src.count()) { await src.click(); await page.waitForURL(/\/chief\/consolidated/); ok(page.url().includes("vendor="), "heatmap cell opens the source report"); }
+  await page.goto(`${BASE}/chief/plan-changes`);
+  ok(await page.locator("[data-plan-change-kpis] > *").count() === 6, "plan change report shows affected plants, shops, vendors, materials");
+  ok(await page.getByRole("button", { name: "Request further investigation" }).count() > 0, "plan change review offers further investigation");
+  await page.goto(`${BASE}/chief/power-bi?page=7`);
+  ok(await page.locator("[data-bi-pages] a").count() === 10, "Power BI analytics has 10 pages");
+  await page.goto(`${BASE}/chief/management-reports?date=2026-12-11`);
+  ok(await page.locator("[data-mgmt-section]").count() === 12, "management report has sections A to L");
+  const mg = await page.request.get(`${BASE}/chief/export?kind=management&date=2026-12-11`);
+  ok(mg.ok() && (await mg.text()).includes("L Conclusion"), "management report downloads as Excel (CSV)");
+  await page.goto(`${BASE}/chief/vendor-analysis`);
+  ok(await page.getByText(/worst first/i).count() === 0 && await page.locator("[data-vendor-observations] li").count() > 0, "vendor analysis is descriptive, with no ranking");
   await ctx.close();
 }
 
