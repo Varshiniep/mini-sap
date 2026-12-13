@@ -7,13 +7,13 @@ import { DataTable, Badge } from "@/components/ui";
 import { VENDOR_CATEGORY_LABEL, fmtDateTime } from "@/lib/format";
 
 /** One row per vendor with today's update status (blueprint 9.4). */
-export async function VendorStatusTable({ vendorIds, linkBase }: { vendorIds: string[] | null; linkBase: string }) {
-  const today = businessToday();
+export async function VendorStatusTable({ vendorIds, linkBase, date }: { vendorIds: string[] | null; linkBase: string; date?: string }) {
+  const today = date ?? businessToday();
   const vendors = await prisma.vendor.findMany({
     where: vendorIds ? { vendor_id: { in: vendorIds } } : {},
     include: {
-      vendor_material_allocation: { where: { status: "ACTIVE", ...activeOn() }, include: { shop: { include: { plant: true } }, material: true } },
-      mrp_vendor_assignment: { where: { status: "ACTIVE", ...activeOn() }, include: { mrp: true } },
+      vendor_material_allocation: { where: { status: "ACTIVE", ...activeOn(today) }, include: { shop: { include: { plant: true } }, material: true } },
+      mrp_vendor_assignment: { where: { status: "ACTIVE", ...activeOn(today) }, include: { mrp: true } },
       vendor_daily_compliance: { where: { reporting_date: new Date(today) } },
     },
     orderBy: { vendor_code: "asc" },
@@ -39,11 +39,11 @@ export async function VendorStatusTable({ vendorIds, linkBase }: { vendorIds: st
           header: MODULE_LABEL[m],
           cell: (v: (typeof vendors)[number]) => {
             if (m === "KD_STOCK" && !v.vendor_material_allocation.some((a) => a.material.material_type === "KD")) return <span className="text-slate-300">n/a</span>;
-            return subs.get(v.vendor_id)?.has(m) ? <Badge tone="green">Updated</Badge> : <Badge tone="grey">Pending</Badge>;
+            return subs.get(v.vendor_id)?.has(m) ? <Badge tone="green">✓ Updated</Badge> : <Badge tone="grey">Pending</Badge>;
           },
         })),
         { key: "last", header: "Last updated", cell: (v) => fmtDateTime(lastUpdate(v.vendor_id)) },
-        { key: "overall", header: "Today", cell: (v) => <ComplianceBadge status={v.vendor_daily_compliance[0]?.status} /> },
+        { key: "overall", header: today === businessToday() ? "Today" : "Status", cell: (v) => <ComplianceBadge status={v.vendor_daily_compliance[0]?.status} /> },
       ]}
     />
   );

@@ -7,7 +7,7 @@ import { chromium } from "playwright";
 const BASE = process.env.BASE_URL ?? "http://localhost:3000";
 const PASSWORD = process.env.DEMO_PASSWORD ?? "Demo@1234";
 const OWN_VENDOR = process.env.OWN_VENDOR ?? "V001";       // assigned to MRP001
-const OTHER_VENDOR = process.env.OTHER_VENDOR ?? "V011";   // assigned to another MRP
+const OTHER_VENDOR = process.env.OTHER_VENDOR ?? "V019";   // assigned to another MRP (MRP002)
 
 const ACCOUNTS = {
   V001: ["/vendor", "/vendor/production-plan", "/vendor/production-plan?mode=compare&plan=PLAN-2026-12&version=2", "/vendor/profile", "/vendor/fg-stock", "/vendor/l2-stock", "/vendor/kd-stock", "/vendor/checklist", "/vendor/alerts", "/vendor/history", "/vendor/fg-coverage-report", "/vendor/fg-coverage-report?date=2026-12-11"],
@@ -93,6 +93,41 @@ for (const [id, paths] of Object.entries(ACCOUNTS)) {
   const ctx = await browser.newContext(); const page = await ctx.newPage();
   await page.goto(`${BASE}/planning/materials`);
   ok(new URL(page.url()).pathname === "/login", "signed-out user is redirected to /login");
+  await ctx.close();
+}
+
+// MRP portal: dashboard, vendor monitoring, coverage report, L2, KD and checklist monitoring.
+{
+  const ctx = await browser.newContext(); const page = await ctx.newPage();
+  await login(page, "MRP001");
+  await page.goto(`${BASE}/mrp`);
+  const h1 = await page.locator("h1").first().innerText();
+  ok(/^Welcome, /.test(h1), `MRP dashboard greets the MRP by name (${h1})`);
+  const assigned = Number(((await page.locator("main").innerText()).match(/assigned with (\d+) vendors/) ?? [])[1] ?? 0);
+  ok(assigned >= 22, `MRP001 dashboard says assigned with ${assigned} vendors (22 in the demo data)`);
+  ok(await page.locator("[data-pie]").count() === 3, "MRP dashboard shows three pie charts");
+  ok(await page.locator("main").getByText(/feasibility/i).count() === 0, "feasibility check is not on the MRP dashboard");
+  const nav = await page.locator("nav a").allInnerTexts();
+  ok(nav[0]?.trim() === "Dashboard" && /Production Plan/.test(nav[1] ?? ""), "Production Plan comes right below Dashboard");
+  await page.goto(`${BASE}/mrp/vendors?date=2026-12-11`);
+  ok(await page.locator("input[type=date][name=date]").inputValue() === "2026-12-11", "vendor monitoring has a date picker");
+  await page.goto(`${BASE}/mrp/fg-monitoring?date=2026-12-11`);
+  ok(await page.locator("[data-criteria]").count() === 1, "FG coverage report shows the criteria on top");
+  ok(await page.locator("[data-coverage-status] tbody tr").count() === assigned, "FG coverage report lists every assigned vendor");
+  ok(await page.locator("[data-sop]").count() === 1 && await page.locator("[data-signoff]").count() === 1, "FG coverage report has the SOP table and sign-off box");
+  ok(Number(await page.locator("[data-total-parts]").innerText()) >= assigned * 12, "total part count is shown");
+  await page.goto(`${BASE}/mrp/fg-monitoring?date=2026-12-11&vendor=${OWN_VENDOR}`);
+  ok(await page.locator("[data-coverage-detail] tbody tr").count() > 0, "picking a vendor shows their full FG coverage report");
+  await page.goto(`${BASE}/mrp/l2-monitoring?date=2026-12-11`);
+  ok(await page.locator("[data-l2-monitor] th").count() === 20, "L2 monitoring shows every vendor field");
+  await page.goto(`${BASE}/mrp/kd-monitoring`);
+  const kdOpts = await page.locator("[data-kd-vendors] option").count();
+  ok(kdOpts > 1 && kdOpts - 1 < assigned, `KD vendor list holds only KD vendors (${kdOpts - 1})`);
+  ok(await page.locator("[data-kd-monitor] tbody tr").count() > 0, "KD monitoring lists sub-part lines");
+  ok(await page.locator("[data-band=GREY]").count() === 0, "KD monitoring uses no grey");
+  await page.goto(`${BASE}/mrp/checklist?date=2026-12-11`);
+  ok(await page.locator("[data-today-status] tbody tr").count() === assigned, "checklist monitoring shows the day's status per vendor");
+  ok(await page.getByText("Red points today").count() === 0 && await page.getByText("Timing rules").count() === 0, "red points KPI and timing rules removed");
   await ctx.close();
 }
 
