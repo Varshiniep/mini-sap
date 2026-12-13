@@ -328,6 +328,55 @@ if (process.env.LATE_CHECKLIST_VENDOR) {
   await ctx.close();
 }
 
+// --- Excel-style entry grids and the Daily Material Requirement Plan.
+{
+  const { ctx, page } = await session("V001");
+  await page.goto(`${BASE}/vendor/material-requirement`);
+  const head = (await page.locator("thead").innerText()).replace(/\s+/g, " ").toUpperCase();
+  ok(["S.NO", "PLANT", "SHOP", "MATERIAL NO", "MATERIAL DESCRIPTION", "CLOSING STOCK (YESTERDAY)", "WIP QTY", "D+14", "3-DAY PLAN", "UPDATED ON"].every((c) => head.includes(c)), `requirement plan columns: ${head}`);
+  ok((await page.locator("thead th").filter({ hasText: /^D(\+\d+)?/ }).count()) === 15, "required qty for D to D+14 (15 days)");
+  const rows = page.locator("tbody tr[data-material]");
+  const r1 = rows.nth(0), r2 = rows.nth(1);
+  // Keyboard: Enter goes down, Arrow Right goes to the next cell, Arrow Up goes back up.
+  await r1.locator('input[name^="closing."]').click();
+  await page.keyboard.type("100");
+  await page.keyboard.press("Enter");
+  ok(await r2.locator('input[name^="closing."]').evaluate((e) => e === document.activeElement), "Enter moves to the cell below");
+  await page.keyboard.press("ArrowUp");
+  await page.keyboard.press("ArrowRight");
+  ok(await r1.locator('input[name^="wip."]').evaluate((e) => e === document.activeElement), "arrow keys move between cells");
+  await page.keyboard.type("50");
+  // Paste a block copied from Excel: D, D+1, D+2 for two rows.
+  await r1.locator('input[name^="d0."]').focus();
+  await page.evaluate(() => {
+    const dt = new DataTransfer(); dt.setData("text/plain", "10\t20\t30\r\n1\t2\t3\r\n");
+    document.activeElement.dispatchEvent(new ClipboardEvent("paste", { clipboardData: dt, bubbles: true, cancelable: true }));
+  });
+  const got = [await r1.locator('input[name^="d0."]').inputValue(), await r1.locator('input[name^="d2."]').inputValue(), await r2.locator('input[name^="d1."]').inputValue()];
+  ok(got.join(",") === "10,30,2", `paste from Excel fills the block (${got})`);
+  ok((await r1.locator("[data-three]").innerText()) === "210", `3-day plan = closing + WIP + D + D+1 + D+2 = ${await r1.locator("[data-three]").innerText()}`);
+  ok(await r1.locator("input[type=checkbox]").isChecked(), "row ticks when closing, WIP and D to D+2 are filled");
+  const mat = await r1.getAttribute("data-material");
+  const m = await submit(page, "Submit requirement plan");
+  ok(/requirement plan submitted/i.test(m), `requirement plan saved: "${m}"`);
+  await page.reload();
+  const r1b = page.locator("tbody tr[data-material]").nth(0);
+  ok((await r1b.locator('input[name^="closing."]').inputValue()) === "100" && /\d{2}:\d{2}:\d{2}/.test(await r1b.locator("td").nth(-2).innerText()), "saved values and Updated On shown again");
+
+  await page.goto(`${BASE}/vendor/fg-stock`);
+  const fgRow = page.locator(`tbody tr[data-material="${mat}"]`).first();
+  ok((await fgRow.locator("td").nth(6).innerText()).replace(/,/g, "") === "210", "FG Stock Details 3-day plan comes from the requirement plan");
+  await page.waitForLoadState("networkidle");
+  const hmi = page.locator('tbody tr[data-material] input[name^="hmi."]');
+  await hmi.nth(0).focus();
+  await page.keyboard.press("ArrowDown");
+  ok(await hmi.nth(1).evaluate((e) => e === document.activeElement), "FG Stock Details: Arrow Down moves to the cell below");
+  ok((await page.locator(".xl-grid").count()) === 1, "FG Stock Details uses the Excel-style grid");
+  await page.goto(`${BASE}/vendor/checklist`);
+  ok((await page.locator(".xl-grid").count()) === 0, "daily checklist left as it is");
+  await ctx.close();
+}
+
 // --- Vendor dashboard: parts with LP/KD, pending updates today, unread notifications, alerts after 10:00,
 //     plan revision notice only when the MRP has an open stock-shortage follow-up (SHORTAGE_VENDOR).
 for (const [id, lpN, kdN] of [["V001", 12, 0], ["V026", 0, 20]]) {
@@ -340,7 +389,8 @@ for (const [id, lpN, kdN] of [["V001", 12, 0], ["V026", 0, 20]]) {
   ok(types.length === lpN + kdN && types.every((t) => (kdN ? t === "KD" : t === "LP")), `${id}: each part marked LP or KD`);
   ok(/Updates Due – Today/.test(main) && /Unread Notifications/.test(main), `${id}: pending updates and unread notifications shown`);
   const work = await page.locator("[data-work]").evaluateAll((e) => e.map((x) => x.getAttribute("data-work")));
-  ok(id === "V001" ? work.includes("CHECKLIST") && !work.includes("KD_STOCK") : !work.includes("FG_STOCK"), `${id}: work list fits the parts (${work.join(", ")})`);
+  const sunday = new Date().toLocaleDateString("en-GB", { timeZone: "Asia/Kolkata", weekday: "short" }) === "Sun";
+  ok(id === "V001" ? (sunday ? work.length === 0 : work.includes("CHECKLIST")) && !work.includes("KD_STOCK") : !work.includes("FG_STOCK"), `${id}: work list fits the parts (${work.join(", ") || "none on Sunday"})`);
   const overdue = await page.locator("[data-work] >> text=Overdue").count();
   const after10 = Number(new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Kolkata", hour: "2-digit", hourCycle: "h23" }).format(new Date())) >= 10;
   ok((await page.locator("[data-alerts]").count()) === (after10 && overdue > 0 ? 1 : 0), `${id}: alerts only after 10:00 when something is pending (${overdue} overdue)`);

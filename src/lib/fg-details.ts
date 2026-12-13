@@ -1,6 +1,7 @@
 import "server-only";
 import { prisma } from "@/lib/db";
 import { fgRows } from "@/lib/vendor-data";
+import { savedThreeDayPlans } from "@/lib/mat-req-plan";
 
 export const FG_DAYS = 11; // D+0 .. D+10
 export const STOCK_FIELDS = ["hmi", "wh", "t1", "transit", "t1transit"] as const;
@@ -34,7 +35,7 @@ export async function fgDetailRows(vendorId: string, date: string): Promise<FgDe
   if (base.length === 0) return [];
   const ids = base.map((r) => r.allocation_id);
 
-  const [plan, slots, stock, cover, history] = await Promise.all([
+  const [plan, slots, stock, cover, history, matReq] = await Promise.all([
     prisma.$queryRaw<{ allocation_id: string; k: number; q: unknown }[]>`
       SELECT l.allocation_id, (l.requirement_date - ${date}::date) AS k, l.requirement_qty AS q
       FROM planning.production_plan_line l
@@ -78,6 +79,7 @@ export async function fgDetailRows(vendorId: string, date: string): Promise<FgDe
       ) x JOIN vendor_ops.vendor_submission s ON s.submission_id = x.submission_id
       WHERE s.reporting_date = ${date}::date AND s.status IN ('SUBMITTED','VALIDATED')
       ORDER BY s.submitted_at, x.kind`,
+    savedThreeDayPlans(vendorId, date),
   ]);
 
   const planBy = new Map<string, (number | null)[]>();
@@ -115,7 +117,8 @@ export async function fgDetailRows(vendorId: string, date: string): Promise<FgDe
       materialNumber: r.material_number,
       materialName: r.material_name,
       plan: p,
-      threeDay: (p[0] ?? 0) + (p[1] ?? 0) + (p[2] ?? 0),
+      // 3-day plan comes from today's Daily Material Requirement Plan when saved (closing + WIP + D + D+1 + D+2).
+      threeDay: matReq.get(r.allocation_id) ?? (p[0] ?? 0) + (p[1] ?? 0) + (p[2] ?? 0),
       fourHour: slotBy.get(r.allocation_id) ?? (p[0] === null ? null : Math.ceil(p[0] / 6)),
       stock: stockBy.get(r.allocation_id) ?? Array(STOCK_FIELDS.length).fill(null),
       cover: c?.q ?? Array(FG_DAYS).fill(null),

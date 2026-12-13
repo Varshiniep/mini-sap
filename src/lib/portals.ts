@@ -21,6 +21,7 @@ export const PORTALS: Record<PortalRole, Portal> = {
     nav: [
       { label: "Dashboard", slug: "", phase: 4, ready: true },
       { label: "Production Plan", slug: "production-plan", phase: 3, ready: true },
+      { label: "Daily Material Requirement Plan", slug: "material-requirement", phase: 4, ready: true },
       { label: "FG Stock Details", slug: "fg-stock", phase: 4, ready: true },
       { label: "FG Stock Coverage Report", slug: "fg-coverage-report", phase: 5, ready: true },
       { label: "L2 Sub-Part Stock Availability", slug: "l2-stock", phase: 4, ready: true },

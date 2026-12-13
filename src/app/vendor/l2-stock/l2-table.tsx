@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { ExcelGrid } from "@/components/excel-grid";
 
 export type L2TableRow = {
   mappingId: string;
@@ -44,7 +45,7 @@ const filled = (s: string) => { const v = parse(s); return v !== null && !Number
  */
 export function L2Table({ rows }: { rows: L2TableRow[] }) {
   return (
-    <div className="overflow-x-auto rounded-lg border border-slate-200 bg-white">
+    <ExcelGrid>
       <table className="min-w-full">
         <thead className="bg-slate-50">
           <tr>
@@ -74,7 +75,7 @@ export function L2Table({ rows }: { rows: L2TableRow[] }) {
           {rows.map((r, i) => <Row key={r.mappingId} r={r} sno={i + 1} />)}
         </tbody>
       </table>
-    </div>
+    </ExcelGrid>
   );
 }
 

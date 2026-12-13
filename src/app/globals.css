@@ -12,3 +12,25 @@
 body {
   @apply bg-slate-50 text-slate-900 antialiased;
 }
+
+/* Spreadsheet-style entry tables (components/excel-grid.tsx): gridlines, flat cells, Excel-green focus. */
+.xl-grid table { border-collapse: collapse; }
+.xl-grid th, .xl-grid td { border: 1px solid var(--color-slate-200); }
+.xl-grid td:has(> input:not([type=checkbox])) { padding: 0; }
+.xl-grid td input:not([type=checkbox]):not([type=radio]), .xl-grid td select {
+  border: 0;
+  border-radius: 0;
+  min-height: 2rem;
+  width: 100%;
+  min-width: 5rem;
+  background-color: transparent;
+  box-shadow: none;
+  outline: none;
+}
+.xl-grid td input.bg-red-50 { background-color: var(--color-red-50); }
+.xl-grid td input:not([type=checkbox]):not([type=radio]):focus, .xl-grid td select:focus {
+  outline: 2px solid #107c41;
+  outline-offset: -2px;
+  background-color: #fff;
+}
+.xl-grid tbody tr:hover td { background-color: rgb(248 250 252 / 0.6); }

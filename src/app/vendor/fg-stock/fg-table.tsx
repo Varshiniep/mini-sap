@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { ExcelGrid } from "@/components/excel-grid";
 
 export type FgTableRow = {
   allocationId: string;
@@ -45,7 +46,7 @@ const parse = (s: string) => {
  */
 export function FgTable({ rows, date, days }: { rows: FgTableRow[]; date: string; days: number }) {
   return (
-    <div className="overflow-x-auto rounded-lg border border-slate-200 bg-white">
+    <ExcelGrid>
       <table className="min-w-full">
         <thead className="sticky top-0 bg-slate-50">
           <tr>
@@ -69,7 +70,7 @@ export function FgTable({ rows, date, days }: { rows: FgTableRow[]; date: string
           {rows.map((r, i) => <Row key={r.allocationId} r={r} sno={i + 1} date={date} days={days} />)}
         </tbody>
       </table>
-    </div>
+    </ExcelGrid>
   );
 }
 

@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { ExcelGrid } from "@/components/excel-grid";
 
 export type KdTableRow = {
   id: string; modelCode: string; vendorName: string; endName: string; endSource: string; endNumber: string;
@@ -34,7 +35,7 @@ export function etaValid(s: string) {
 /** Vendor Sub Parts Source Details: line details are read-only, the vendor types the stock figures. */
 export function KdTable({ rows }: { rows: KdTableRow[] }) {
   return (
-    <div className="overflow-x-auto rounded-lg border border-slate-200 bg-white">
+    <ExcelGrid>
       <table className="min-w-full">
         <thead className="bg-slate-50">
           <tr>
@@ -63,7 +64,7 @@ export function KdTable({ rows }: { rows: KdTableRow[] }) {
           {rows.map((r, i) => <Row key={r.id} r={r} sno={i + 1} />)}
         </tbody>
       </table>
-    </div>
+    </ExcelGrid>
   );
 }
 

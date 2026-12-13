@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { ExcelGrid } from "@/components/excel-grid";
 
 export type ReportTableRow = {
   allocationId: string;
@@ -38,7 +39,7 @@ const parse = (s: string) => {
 /** Vendor entry sheet: location columns come from the vendor master; the tick appears when the row is complete. */
 export function ReportTable({ rows, loc }: { rows: ReportTableRow[]; loc: Location }) {
   return (
-    <div className="overflow-x-auto rounded-lg border border-slate-200 bg-white">
+    <ExcelGrid>
       <table className="min-w-full">
         <thead className="bg-slate-50">
           <tr>
@@ -62,7 +63,7 @@ export function ReportTable({ rows, loc }: { rows: ReportTableRow[]; loc: Locati
           {rows.map((r, i) => <Row key={r.allocationId} r={r} sno={i + 1} loc={loc} />)}
         </tbody>
       </table>
-    </div>
+    </ExcelGrid>
   );
 }
 

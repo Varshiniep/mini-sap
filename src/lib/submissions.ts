@@ -4,7 +4,7 @@ import { prisma } from "@/lib/db";
 import { writeAudit } from "@/lib/audit";
 import type { SessionPayload } from "@/lib/session";
 
-export type ModuleCode = "FG_STOCK" | "FG_COVERAGE" | "ROLLING_PLAN" | "L2_STOCK" | "KD_STOCK" | "CHECKLIST";
+export type ModuleCode = "FG_STOCK" | "FG_COVERAGE" | "ROLLING_PLAN" | "L2_STOCK" | "KD_STOCK" | "CHECKLIST" | "MAT_REQ_PLAN";
 
 export type SubmitState =
   | { ok: true; message: string; at: number }

@@ -3,6 +3,7 @@ import { Badge } from "@/components/ui";
 
 export const MODULES = ["FG_STOCK", "FG_COVERAGE", "ROLLING_PLAN", "L2_STOCK", "KD_STOCK", "CHECKLIST"] as const;
 export const MODULE_LABEL: Record<string, string> = {
+  MAT_REQ_PLAN: "Material Requirement Plan",
   FG_STOCK: "FG Stock",
   FG_COVERAGE: "FG Coverage",
   ROLLING_PLAN: "Rolling Plan",
