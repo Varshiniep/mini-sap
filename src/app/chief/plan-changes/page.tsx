@@ -54,7 +54,11 @@ export default async function Page({ searchParams }: PageProps<"/chief/plan-chan
   const rev = lines.reduce((s, l) => s + Number(l.revised_qty ?? 0), 0);
   const up = lines.filter((l) => Number(l.difference_qty) > 0).length;
   const down = lines.filter((l) => Number(l.difference_qty) < 0).length;
-  const fa = c.feasibility_assessment;
+  // Latest check per part: an MRP's re-check after your clarification is a new version.
+  const fa = Object.values(c.feasibility_assessment.reduce<Record<string, (typeof c.feasibility_assessment)[number]>>((m, f) => {
+    if (!m[f.allocation_id] || m[f.allocation_id].version_no < f.version_no) m[f.allocation_id] = f;
+    return m;
+  }, {}));
   const investigated = new Set(fa.map((f) => f.allocation_id));
   const notInvestigated = uniq(lines.filter((l) => !investigated.has(l.allocation_id)).map((l) => l.allocation_id)).length;
   const origV = c.production_plan_version_plan_change_request_original_version_idToproduction_plan_version;
@@ -114,7 +118,7 @@ export default async function Page({ searchParams }: PageProps<"/chief/plan-chan
               return (
                 <li key={f.assessment_id} className="rounded border border-slate-200 p-3">
                   <div className="flex flex-wrap items-center gap-2 text-sm">
-                    <span className="font-semibold">{f.mrp.mrp_code}</span>
+                    <span className="font-semibold">{f.mrp.mrp_code}</span>{f.version_no > 1 && <Badge tone="blue">re-check v{f.version_no}</Badge>}
                     <span><span className="font-medium">{a.vendor.vendor_code}</span> {a.vendor.vendor_name}</span>
                     <span className="text-slate-500">·</span>
                     <span><span className="font-mono text-xs">{a.material.material_number}</span> {a.material.material_name}</span>

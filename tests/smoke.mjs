@@ -13,14 +13,15 @@ const ACCOUNTS = {
   V001: ["/vendor", "/vendor/production-plan", "/vendor/production-plan?mode=compare&plan=PLAN-2026-12&version=2", "/vendor/profile", "/vendor/fg-stock", "/vendor/l2-stock", "/vendor/kd-stock", "/vendor/checklist", "/vendor/alerts", "/vendor/history", "/vendor/fg-coverage-report", "/vendor/fg-coverage-report?date=2026-12-11"],
   MRP001: ["/mrp", "/mrp/vendors", `/mrp/vendors/${OWN_VENDOR}`, "/mrp/production-plan", "/mrp/production-plan?mode=compare&plan=PLAN-2026-12&version=2", "/mrp/profile",
     "/mrp/coverage-status", `/mrp/coverage-status?vendor=${OWN_VENDOR}`, "/mrp/fg-monitoring", "/mrp/l2-monitoring", "/mrp/kd-monitoring",
-    "/mrp/checklist", `/mrp/checklist?vendor=${OWN_VENDOR}&date=2026-12-11`, "/mrp/alerts", "/mrp/alerts?open=1", "/mrp/followups", "/mrp/reports", "/mrp/history?days=30"],
+    "/mrp/checklist", `/mrp/checklist?vendor=${OWN_VENDOR}&date=2026-12-11`, "/mrp/alerts", "/mrp/alerts?open=1", "/mrp/followups", "/mrp/reports", "/mrp/history?days=30",
+    "/mrp/plan-feasibility", "/mrp/plan-feasibility?plan=change:PCR-2026-12-001"],
   CHIEF01: ["/chief", "/chief/profile", "/chief/heatmap", "/chief/heatmap?vendor=V005", "/chief/mrp-reports", "/chief/mrp-reports?mrp=MRP001&date=2026-12-11",
     "/chief/consolidated", "/chief/checklist-alerts", "/chief/checklist-alerts?vendor=V005&date=2026-12-11", "/chief/plan-changes", "/chief/power-bi",
     "/chief/management-reports", "/chief/vendor-analysis?days=60", "/chief/archive", "/chief/archive?type=MRP_DAILY&mrp=MRP002",
     "/chief/heatmap?category=L2&plant=HVF1", "/chief/heatmap?material=100", "/chief/consolidated?vendor=V001", "/chief/plan-changes?change=PCR-2026-12-001",
     ...Array.from({ length: 10 }, (_, i) => `/chief/power-bi?page=${i + 1}`)],
   ADMIN01: ["/admin", "/admin/users", "/admin/mrps", "/admin/settings", "/admin/profile", "/admin/roles", "/admin/audit", "/admin/audit?action=SUBMIT"],
-  PLAN01: ["/planning", "/planning/vendors", `/planning/vendors/${OTHER_VENDOR}`, "/planning/materials", "/planning/materials?type=KD", "/planning/plants", "/planning/allocations", "/planning/assignments", "/planning/production-plan?date=2026-12-14"],
+  PLAN01: ["/planning", "/planning/vendors", `/planning/vendors/${OTHER_VENDOR}`, "/planning/materials", "/planning/materials?type=KD", "/planning/plants", "/planning/allocations", "/planning/assignments", "/planning/production-plan?date=2026-12-14", "/planning/plan-change"],
 };
 
 let failures = 0;
@@ -110,7 +111,7 @@ for (const [id, paths] of Object.entries(ACCOUNTS)) {
   ok(await page.locator("[data-pie]").count() === 3, "MRP dashboard shows three pie charts");
   ok(await page.locator("main").getByText(/feasibility/i).count() === 0, "feasibility check is not on the MRP dashboard");
   const nav = await page.locator("nav a").allInnerTexts();
-  const wantNav = ["Dashboard", "Production Plan", "Vendor Stock Details", "FG Stock Coverage Monitoring Report", "L2 Sub-Part Monitoring", "KD Part Monitoring",
+  const wantNav = ["Dashboard", "Production Plan", "Plan Feasibility", "Vendor Stock Details", "FG Stock Coverage Monitoring Report", "L2 Sub-Part Monitoring", "KD Part Monitoring",
     "Vendor Monitoring", "Daily Checklist Monitoring", "Alerts & Escalations", "Vendor Follow-up", "Daily Reports", "History & Analytics", "My Profile"];
   ok(JSON.stringify(nav.map((t) => t.trim()).slice(0, wantNav.length)) === JSON.stringify(wantNav), `MRP menu is in the agreed order (${nav.map((t) => t.trim()).join(" | ")})`);
   await page.goto(`${BASE}/mrp/vendors?date=2026-12-11`);
@@ -184,6 +185,22 @@ for (const id of ["MRP002", "MRP003"]) {
   await ctx.close();
 }
 
+// Plan Feasibility (MRP) and Plan Change Upload (Planning).
+{
+  const ctx = await browser.newContext(); const page = await ctx.newPage();
+  await login(page, "MRP001");
+  await page.goto(`${BASE}/mrp/plan-feasibility?plan=change:PCR-2026-12-001`);
+  ok(await page.locator("[data-feasibility-kpis] > *").count() === 7, "Plan Feasibility shows the 7 KPIs");
+  ok(await page.locator("[data-feasibility-parts] tbody tr").count() > 0, "Plan Feasibility lists the changed parts with D+0 to D+5");
+  ok(await page.locator("[data-feasibility-parts] thead th", { hasText: "D+5" }).count() === 1, "Plan Feasibility shows days up to D+5");
+  await ctx.close();
+  const ctx2 = await browser.newContext(); const page2 = await ctx2.newPage();
+  await login(page2, "PLAN01");
+  await page2.goto(`${BASE}/planning/plan-change`);
+  ok(await page2.locator("[data-plan-change-list] tbody tr", { hasText: "PCR-2026-12-001" }).count() === 1, "Plan Change Upload lists PCR-2026-12-001");
+  await ctx2.close();
+}
+
 // Chief MRP portal: department reporting, escalations at 10:31 only, exports, management report.
 {
   const ctx = await browser.newContext(); const page = await ctx.newPage();
@@ -211,7 +228,7 @@ for (const id of ["MRP002", "MRP003"]) {
   const src = page.locator("[data-heat-parts] tbody tr a", { hasText: "Open" }).first();
   ok(await src.count() === 1, "heatmap lists part-level risks with a link to the source");
   if (await src.count()) { await src.click(); await page.waitForURL(/\/chief\/consolidated/); ok(page.url().includes("vendor="), "heatmap cell opens the source report"); }
-  await page.goto(`${BASE}/chief/plan-changes`);
+  await page.goto(`${BASE}/chief/plan-changes?change=PCR-2026-12-001`);
   ok(await page.locator("[data-plan-change-kpis] > *").count() === 6, "plan change report shows affected plants, shops, vendors, materials");
   ok(await page.getByRole("button", { name: "Request further investigation" }).count() > 0, "plan change review offers further investigation");
   await page.goto(`${BASE}/chief/power-bi?page=7`);

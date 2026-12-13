@@ -38,6 +38,7 @@ export const PORTALS: Record<PortalRole, Portal> = {
     nav: [
       { label: "Dashboard", slug: "", phase: 5, ready: true },
       { label: "Production Plan", slug: "production-plan", phase: 3, ready: true },
+      { label: "Plan Feasibility", slug: "plan-feasibility", phase: 5, ready: true },
       { label: "Vendor Stock Details", slug: "coverage-status", phase: 5, ready: true },
       { label: "FG Stock Coverage Monitoring Report", slug: "fg-monitoring", phase: 5, ready: true },
       { label: "L2 Sub-Part Monitoring", slug: "l2-monitoring", phase: 5, ready: true },
@@ -97,6 +98,7 @@ export const PORTALS: Record<PortalRole, Portal> = {
       { label: "Vendor-Material Allocations", slug: "allocations", phase: 2, ready: true },
       { label: "MRP-Vendor Assignments", slug: "assignments", phase: 2, ready: true },
       { label: "Production Plans", slug: "production-plan", phase: 3, ready: true },
+      { label: "Plan Change Upload", slug: "plan-change", phase: 3, ready: true },
       { label: "My Profile", slug: "profile", phase: 2, ready: true },
     ],
   },

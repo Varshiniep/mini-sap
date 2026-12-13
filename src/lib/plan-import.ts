@@ -12,6 +12,11 @@ import { prisma } from "@/lib/db";
  *   - month with no plan yet  -> new plan PLAN-YYYY-MM, version 1
  *   - month with a plan       -> next version, the old ACTIVE one is SUPERSEDED (kept)
  * Plan lines are per vendor allocation: the row quantity is split by supply share.
+ *
+ * Plan change upload (mode CHANGE): the file holds only the days that change. Each row
+ * replaces that date / plant / shop / material on the active version; everything else is
+ * copied unchanged into the new version. A plan change request lists every changed line
+ * (original and revised quantity) for the MRPs' feasibility check and the Chief MRP.
  */
 
 export const MAX_ROWS = 50_000;
@@ -61,6 +66,8 @@ export type ImportResult = {
   rejected: number;
   duplicate: number;
   lines?: number;
+  changeCode?: string;
+  changedLines?: number;
   errors: { row: number; message: string }[];
 };
 
@@ -119,7 +126,9 @@ export async function importProductionPlan(opts: {
   revisionReason: string | null;
   userId: string;
   today: string;
+  mode?: "FULL" | "CHANGE";
 }): Promise<ImportResult> {
+  const change = opts.mode === "CHANGE";
   const empty = { total: 0, valid: 0, rejected: 0, duplicate: 0, errors: [] };
   const buf = Buffer.from(await opts.file.arrayBuffer());
   const fileName = opts.file.name.slice(0, 255);
@@ -249,9 +258,37 @@ export async function importProductionPlan(opts: {
   };
   const activeVersion = existing?.versions.find((v) => v.status === "ACTIVE") ?? null;
 
+  // Plan change: the new quantity for each (allocation, date) in the file, compared with the active version.
+  type Overlay = { alloc: string; d: string; q: number; key: string };
+  const overlay: Overlay[] = [];
+  let changed: { alloc: string; d: string; orig: number | null; rev: number }[] = [];
+  if (change && allValid && activeVersion) {
+    for (const s of staged) {
+      const al = s.allocations!;
+      const whole = Number.isInteger(s.qty!);
+      let left = s.qty!;
+      al.forEach((a, i) => {
+        let q = i === al.length - 1 ? left : whole ? Math.round((s.qty! * a.share) / 100) : Math.round(s.qty! * a.share * 10) / 1000;
+        if (i === al.length - 1) q = Math.round(q * 1000) / 1000;
+        left -= q;
+        overlay.push({ alloc: a.allocation_id, d: s.date!, q, key: `CHG-SNO-${s.sno}` });
+      });
+    }
+    const old = await prisma.$queryRaw<{ allocation_id: string; d: string; q: string }[]>`
+      SELECT l.allocation_id, to_char(l.requirement_date, 'YYYY-MM-DD') AS d, l.requirement_qty::text AS q
+      FROM planning.production_plan_line l
+      WHERE l.plan_version_id = ${activeVersion.plan_version_id}::uuid
+        AND (l.allocation_id::text, l.requirement_date) IN (SELECT a, d::date FROM unnest(${overlay.map((o) => o.alloc)}::text[], ${overlay.map((o) => o.d)}::text[]) AS x(a, d))`;
+    const oldBy = new Map(old.map((o) => [`${o.allocation_id}|${o.d}`, Number(o.q)]));
+    changed = overlay.map((o) => ({ alloc: o.alloc, d: o.d, orig: oldBy.get(`${o.alloc}|${o.d}`) ?? null, rev: o.q })).filter((c) => c.orig !== c.rev && !(c.orig === null && c.rev === 0));
+  }
+
   let refusal: string | null = null;
   if (totals.total === 0) refusal = "The file has no plan rows.";
   else if (!allValid) refusal = `Nothing was published: ${totals.rejected + totals.duplicate} of ${totals.total} rows need fixing. Correct them in Excel and upload again.`;
+  else if (change && !activeVersion) refusal = `${planCode ?? "This month"} has no active plan yet. Upload the full monthly plan first; a plan change only changes some days of an existing plan.`;
+  else if (change && !opts.revisionReason) refusal = "Enter the reason for the plan change.";
+  else if (change && changed.length === 0) refusal = `Every quantity in this file is already in ${planCode} v${activeVersion?.version_no}. Nothing changed.`;
   else if (existing && !opts.revisionReason) refusal = `${planCode} already exists (active v${activeVersion?.version_no ?? "?"}). Enter a revision reason to publish this file as a new version.`;
   else if (activeVersion?.import_batch_id) {
     const prev = await prisma.import_batch.findUnique({ where: { import_batch_id: activeVersion.import_batch_id }, select: { file_hash: true } });
@@ -265,7 +302,7 @@ export async function importProductionPlan(opts: {
              total_rows, valid_rows, rejected_rows, duplicate_rows, metadata)
       VALUES ('PRODUCTION_PLAN', 'EXCEL_UPLOAD', ${fileName}, ${fileHash}, ${planCode ?? null}, ${opts.userId}::uuid,
               ${refusal ? "REJECTED" : "COMPLETED"}, ${totals.total}, ${totals.valid}, ${totals.rejected}, ${totals.duplicate},
-              ${JSON.stringify({ month: month ?? null, refused: refusal })}::jsonb)
+              ${JSON.stringify({ month: month ?? null, refused: refusal, mode: change ? "CHANGE" : "FULL" })}::jsonb)
       RETURNING import_batch_id`;
     const id = batch.import_batch_id;
     for (let i = 0; i < staged.length; i += 5000) {
@@ -280,7 +317,7 @@ export async function importProductionPlan(opts: {
                     ${part.map((s) => s.status)}::text[], ${part.map((s) => s.error)}::text[])
              AS r(n, raw, mat, plant, shop, d, q, st, err)`;
     }
-    if (refusal) return { batchId: id, versionNo: undefined, lines: 0, slots: 0 };
+    if (refusal) return { batchId: id, versionNo: undefined, lines: 0, slots: 0, changeCode: undefined };
 
     // Publish.
     const [y, m] = month!.split("-").map(Number);
@@ -306,6 +343,77 @@ export async function importProductionPlan(opts: {
       VALUES (${planId}::uuid, ${versionNo}, ${opts.today}::date, 'ACTIVE', ${supersedes}::uuid,
               ${existing ? opts.today : null}::date, ${existing ? opts.revisionReason : null}, ${opts.userId}::uuid, now(), ${id}::uuid)
       RETURNING plan_version_id`;
+
+    if (change) {
+      const oldV = activeVersion!.plan_version_id;
+      const oa = overlay.map((o) => o.alloc), od = overlay.map((o) => o.d);
+      // Changed days from the file, everything else copied from the version it replaces.
+      for (let i = 0; i < overlay.length; i += 5000) {
+        const part = overlay.slice(i, i + 5000);
+        await tx.$executeRaw`
+          INSERT INTO planning.production_plan_line (plan_version_id, allocation_id, requirement_date, requirement_qty, source_row_key)
+          SELECT ${v.plan_version_id}::uuid, r.a::uuid, r.d::date, r.q::numeric, r.k
+          FROM unnest(${part.map((l) => l.alloc)}::text[], ${part.map((l) => l.d)}::text[], ${part.map((l) => String(l.q))}::text[], ${part.map((l) => l.key)}::text[])
+               AS r(a, d, q, k)`;
+      }
+      const copied = await tx.$executeRaw`
+        INSERT INTO planning.production_plan_line (plan_version_id, allocation_id, requirement_date, requirement_qty, source_row_key)
+        SELECT ${v.plan_version_id}::uuid, l.allocation_id, l.requirement_date, l.requirement_qty, l.source_row_key
+        FROM planning.production_plan_line l
+        WHERE l.plan_version_id = ${oldV}::uuid
+          AND NOT EXISTS (SELECT 1 FROM unnest(${oa}::text[], ${od}::text[]) AS x(a, d) WHERE x.a::uuid = l.allocation_id AND x.d::date = l.requirement_date)`;
+      await tx.$executeRaw`
+        INSERT INTO planning.slot_demand (plan_version_id, allocation_id, demand_date, slot_definition_id, demand_qty)
+        SELECT ${v.plan_version_id}::uuid, sd.allocation_id, sd.demand_date, sd.slot_definition_id, sd.demand_qty
+        FROM planning.slot_demand sd
+        WHERE sd.plan_version_id = ${oldV}::uuid
+          AND NOT EXISTS (SELECT 1 FROM unnest(${oa}::text[], ${od}::text[]) AS x(a, d) WHERE x.a::uuid = sd.allocation_id AND x.d::date = sd.demand_date)`;
+      // 4-hour plan for the changed days, when the file gives it.
+      const slotRows: { alloc: string; d: string; seq: number; q: string }[] = [];
+      for (const s of staged) {
+        if (s.fourHour === null) continue;
+        const al = s.allocations!;
+        let left = s.fourHour;
+        const perAlloc = al.map((a, i) => {
+          let q = i === al.length - 1 ? left : Number.isInteger(s.fourHour!) ? Math.round((s.fourHour! * a.share) / 100) : Math.round(s.fourHour! * a.share * 10) / 1000;
+          q = Math.round(q * 1000) / 1000;
+          left -= q;
+          return q;
+        });
+        for (let seq = 1; seq <= 6; seq++) al.forEach((a, i) => slotRows.push({ alloc: a.allocation_id, d: s.date!, seq, q: String(perAlloc[i]) }));
+      }
+      if (slotRows.length) {
+        await tx.$executeRaw`
+          INSERT INTO planning.slot_demand (plan_version_id, allocation_id, demand_date, slot_definition_id, demand_qty)
+          SELECT ${v.plan_version_id}::uuid, r.a::uuid, r.d::date, sd.slot_definition_id, r.q::numeric
+          FROM unnest(${slotRows.map((x) => x.alloc)}::text[], ${slotRows.map((x) => x.d)}::text[], ${slotRows.map((x) => x.seq)}::int[], ${slotRows.map((x) => x.q)}::text[])
+               AS r(a, d, seq, q)
+          JOIN LATERAL (
+            SELECT d.slot_definition_id FROM planning.slot_definition d
+            WHERE d.plant_id IS NULL AND d.slot_seq = r.seq AND d.approval_status <> 'RETIRED'
+              AND d.effective_from <= r.d::date AND (d.effective_to IS NULL OR d.effective_to >= r.d::date)
+            ORDER BY d.effective_from DESC LIMIT 1) sd ON TRUE`;
+      }
+      // The plan change request the MRPs check for feasibility.
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('plan-change-code'))`;
+      const prefix = `PCR-${opts.today.slice(0, 7)}-`;
+      const codes = await tx.$queryRaw<{ change_code: string }[]>`
+        SELECT change_code FROM planning.plan_change_request WHERE starts_with(change_code, ${prefix})`;
+      const n = Math.max(0, ...codes.map((c) => Number(c.change_code.slice(prefix.length))).filter((x) => Number.isInteger(x)));
+      const changeCode = `${prefix}${String(n + 1).padStart(3, "0")}`;
+      const [pcr] = await tx.$queryRaw<{ change_request_id: string }[]>`
+        INSERT INTO planning.plan_change_request (change_code, production_plan_id, original_version_id, revised_version_id, revision_date, revision_reason, status)
+        VALUES (${changeCode}, ${planId}::uuid, ${oldV}::uuid, ${v.plan_version_id}::uuid, ${opts.today}::date, ${opts.revisionReason}, 'UNDER_INVESTIGATION')
+        RETURNING change_request_id`;
+      await tx.$executeRaw`
+        INSERT INTO planning.plan_change_line (change_request_id, allocation_id, requirement_date, original_qty, revised_qty, responsible_mrp_id)
+        SELECT ${pcr.change_request_id}::uuid, r.a::uuid, r.d::date, r.o::numeric, r.q::numeric, core.fn_responsible_mrp(a.vendor_id, r.d::date)
+        FROM unnest(${changed.map((c) => c.alloc)}::text[], ${changed.map((c) => c.d)}::text[], ${changed.map((c) => (c.orig === null ? null : String(c.orig)))}::text[], ${changed.map((c) => String(c.rev))}::text[])
+             AS r(a, d, o, q)
+        JOIN core.vendor_material_allocation a ON a.allocation_id = r.a::uuid`;
+      await tx.$executeRaw`UPDATE integration.import_batch SET status = 'COMPLETED' WHERE import_batch_id = ${id}::uuid`;
+      return { batchId: id, versionNo, lines: overlay.length + Number(copied), slots: slotRows.length, changeCode };
+    }
 
     // Split each row by supply share; whole units, the last vendor takes the rounding remainder.
     const lines: { alloc: string; d: string; q: string; key: string }[] = [];
@@ -356,10 +464,17 @@ export async function importProductionPlan(opts: {
           ORDER BY d.effective_from DESC LIMIT 1) sd ON TRUE`;
     }
     await tx.$executeRaw`UPDATE integration.import_batch SET status = 'COMPLETED' WHERE import_batch_id = ${id}::uuid`;
-    return { batchId: id, versionNo, lines: lines.length, slots: slotRows.length };
+    return { batchId: id, versionNo, lines: lines.length, slots: slotRows.length, changeCode: undefined as string | undefined };
   }, { timeout: 120_000, maxWait: 10_000 });
 
   if (refusal) return { ok: false, message: refusal, fileName, planCode, ...totals, errors };
+  if (change) {
+    return {
+      ok: true,
+      message: `${planCode} v${result.versionNo} is published with the changed days. ${changed.length} plan lines changed; plan change ${result.changeCode} is sent to the MRPs for the feasibility check.`,
+      fileName, planCode, versionNo: result.versionNo, lines: result.lines, changeCode: result.changeCode, changedLines: changed.length, ...totals, errors,
+    };
+  }
   return {
     ok: true,
     message: `${planCode} v${result.versionNo} is published and active. ${totals.valid} rows became ${result.lines} plan lines${result.slots ? ` and ${result.slots} 4-hour slot quantities` : ""}.`,
