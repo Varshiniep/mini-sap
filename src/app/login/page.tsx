@@ -16,7 +16,7 @@ export default async function LoginPage() {
         <LoginForm />
         <div className="mt-6 rounded-md bg-slate-50 p-3 text-xs text-slate-500">
           <div className="font-medium text-slate-600">Demo accounts (mock data)</div>
-          Vendor V001 · MRP001 · CHIEF01 · ADMIN01 · PLAN01
+          Vendor V001 · MRP001 · CHIEF01 · ADMIN01
           <br />Password: the one set by <code>npm run db:demo-passwords</code>
         </div>
       </div>

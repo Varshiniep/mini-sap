@@ -63,7 +63,7 @@ const td = "px-3 py-2 whitespace-nowrap";
 
 /**
  * Production Plan screen, shared by every portal and read-only for all of them
- * (plans are published only through the Planning portal's Excel upload).
+ * (the plan is preloaded; MRPs check plan changes in Plan Feasibility).
  * Shows the ACTIVE version of each monthly plan: the 3-month rolling plan by
  * default, or one month picked from the Period dropdown. Each row is one
  * requirement date; D+0..D+9 are the same part's requirement on that date and
@@ -146,10 +146,7 @@ export async function ProductionPlanScreen({ session, params, basePath }: { sess
     <div>
       <PageHeader
         title="Production Plan"
-        subtitle={isVendor ? "Your three-month rolling plan, by part and required date. View only." : "Three-month rolling plan, by part and required date. View only; plans are published from the Planning portal."}
-        actions={session.role === "PLANNING" ? (
-          <Link href="/planning/production-plan/upload" className="rounded-md bg-brand-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-brand-700">Upload plan from Excel</Link>
-        ) : undefined}
+        subtitle={isVendor ? "Your three-month rolling plan, by part and required date. View only." : "Three-month rolling plan, by part and required date. View only."}
       />
 
       <div className="mb-3 flex flex-wrap items-center justify-between gap-3">

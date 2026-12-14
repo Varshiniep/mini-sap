@@ -5,8 +5,8 @@ import { qs } from "@/lib/format";
 
 const PAGE = 50;
 
-export default async function Page({ searchParams }: PageProps<"/planning/materials">) {
-  await requireRole("PLANNING");
+export default async function Page({ searchParams }: PageProps<"/admin/materials">) {
+  await requireRole("ADMIN");
   const sp = (await searchParams) as Record<string, string | undefined>;
   const page = Math.max(1, Number(sp.page) || 1);
   const where = {
@@ -36,7 +36,7 @@ export default async function Page({ searchParams }: PageProps<"/planning/materi
         { key: "a", header: "Allocations", align: "right", cell: (r) => r._count.vendor_material_allocation },
         { key: "s", header: "Status", cell: (r) => <Badge tone={r.is_active ? "green" : "grey"}>{r.is_active ? "ACTIVE" : "INACTIVE"}</Badge> },
       ]} />
-      <Pager page={page} pageSize={PAGE} total={total} hrefFor={(p) => "/planning/materials" + qs({ q: sp.q, type: sp.type }, { page: p })} />
+      <Pager page={page} pageSize={PAGE} total={total} hrefFor={(p) => "/admin/materials" + qs({ q: sp.q, type: sp.type }, { page: p })} />
     </div>
   );
 }

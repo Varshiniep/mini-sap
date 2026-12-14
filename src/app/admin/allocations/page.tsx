@@ -5,8 +5,8 @@ import { fmtDate, qs } from "@/lib/format";
 
 const PAGE = 50;
 
-export default async function Page({ searchParams }: PageProps<"/planning/allocations">) {
-  await requireRole("PLANNING");
+export default async function Page({ searchParams }: PageProps<"/admin/allocations">) {
+  await requireRole("ADMIN");
   const sp = (await searchParams) as Record<string, string | undefined>;
   const page = Math.max(1, Number(sp.page) || 1);
   const q = sp.q ? { contains: sp.q, mode: "insensitive" as const } : undefined;
@@ -32,7 +32,7 @@ export default async function Page({ searchParams }: PageProps<"/planning/alloca
         { key: "st", header: "Status", cell: (r) => <Badge tone={statusTone(r.status)}>{r.status}</Badge> },
         { key: "by", header: "Authorised by", cell: (r) => r.authorised_by ?? "" },
       ]} />
-      <Pager page={page} pageSize={PAGE} total={total} hrefFor={(p) => "/planning/allocations" + qs({ q: sp.q }, { page: p })} />
+      <Pager page={page} pageSize={PAGE} total={total} hrefFor={(p) => "/admin/allocations" + qs({ q: sp.q }, { page: p })} />
     </div>
   );
 }

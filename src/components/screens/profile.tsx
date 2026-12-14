@@ -4,6 +4,7 @@ import { PageHeader, Card, Field, Badge, statusTone } from "@/components/ui";
 import { fmtDateTime } from "@/lib/format";
 import { loadVendorProfile, VendorProfileView } from "@/components/screens/vendor-detail";
 import { assignedVendorIds } from "@/lib/scope";
+import { ChangePasswordForm } from "@/components/change-password-form";
 
 export async function ProfileScreen({ session }: { session: SessionPayload }) {
   const user = await prisma.app_user.findUniqueOrThrow({ where: { user_id: session.userId } });
@@ -14,7 +15,7 @@ export async function ProfileScreen({ session }: { session: SessionPayload }) {
 
   return (
     <div className="space-y-4">
-      <PageHeader title="My Profile" subtitle="Master-data corrections follow the authorised process; contact your administrator or planning desk." />
+      <PageHeader title="My Profile" subtitle="Master-data corrections follow the authorised process; contact your administrator." />
       <Card title="Account" actions={<Badge tone={statusTone(user.account_status)}>{user.account_status}</Badge>}>
         <dl className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           <Field label="User ID">{user.login_id}</Field>
@@ -27,6 +28,9 @@ export async function ProfileScreen({ session }: { session: SessionPayload }) {
           {mrp && <Field label="Department">{mrp.department}</Field>}
           {mrp && <Field label="Assigned vendors">{vendorCount}</Field>}
         </dl>
+      </Card>
+      <Card title="Change password">
+        <ChangePasswordForm required={user.password_reset_required} />
       </Card>
       {vendorProfile && <VendorProfileView profile={vendorProfile} />}
       <Card title="Recent sign-ins">

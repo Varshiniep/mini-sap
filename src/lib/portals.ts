@@ -2,7 +2,7 @@
 // `phase` is the blueprint build phase that delivers the screen; `ready` marks
 // screens that exist in this build. Unbuilt screens show a placeholder page.
 
-export type PortalRole = "VENDOR" | "MRP" | "CHIEF_MRP" | "ADMIN" | "PLANNING";
+export type PortalRole = "VENDOR" | "MRP" | "CHIEF_MRP" | "ADMIN";
 
 export type NavItem = { label: string; slug: string; phase: number; ready?: boolean; also?: string[] }; // also: other slugs that highlight this item
 
@@ -78,27 +78,14 @@ export const PORTALS: Record<PortalRole, Portal> = {
       { label: "Dashboard", slug: "", phase: 9, ready: true },
       { label: "User Management", slug: "users", phase: 2, ready: true },
       { label: "MRP Management", slug: "mrps", phase: 2, ready: true },
-      { label: "Roles & Permission Management", slug: "roles", phase: 9, ready: true },
-      { label: "Audit Logs", slug: "audit", phase: 9, ready: true },
-      { label: "System Settings", slug: "settings", phase: 2, ready: true },
-      { label: "My Profile", slug: "profile", phase: 2, ready: true },
-    ],
-  },
-  // The V5.1 schema adds a PLANNING role: the "authorised operational process"
-  // that owns master data and production plans (blueprint 5.3, 5.4, 6).
-  PLANNING: {
-    role: "PLANNING",
-    base: "/planning",
-    title: "Planning & Master Data",
-    nav: [
-      { label: "Dashboard", slug: "", phase: 2, ready: true },
       { label: "Vendors", slug: "vendors", phase: 2, ready: true },
       { label: "Materials", slug: "materials", phase: 2, ready: true },
       { label: "Plants & Shops", slug: "plants", phase: 2, ready: true },
       { label: "Vendor-Material Allocations", slug: "allocations", phase: 2, ready: true },
       { label: "MRP-Vendor Assignments", slug: "assignments", phase: 2, ready: true },
-      { label: "Production Plans", slug: "production-plan", phase: 3, ready: true },
-      { label: "Plan Change Upload", slug: "plan-change", phase: 3, ready: true },
+      { label: "Roles & Permission Management", slug: "roles", phase: 9, ready: true },
+      { label: "Audit Logs", slug: "audit", phase: 9, ready: true },
+      { label: "System Settings", slug: "settings", phase: 2, ready: true },
       { label: "My Profile", slug: "profile", phase: 2, ready: true },
     ],
   },

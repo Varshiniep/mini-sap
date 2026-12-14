@@ -10,11 +10,11 @@ export default async function Page() {
            (SELECT count(*) FROM security.user_role ur JOIN security.app_user u ON u.user_id = ur.user_id
              WHERE ur.role_id = r.role_id AND u.account_status = 'ACTIVE'
                AND CURRENT_DATE >= ur.effective_from AND (ur.effective_to IS NULL OR CURRENT_DATE <= ur.effective_to))::int AS users
-    FROM security.role r ORDER BY r.role_code`;
+    FROM security.role r WHERE r.role_code <> 'PLANNING' ORDER BY r.role_code`;
   return (
     <div className="space-y-4">
       <PageHeader title="Roles & Permission Management" subtitle="Each role opens one portal. Access is checked on every page and action, and data is filtered by role." />
-      <Note>Vendors see only their own data. MRPs see only the vendors assigned to them (effective-dated). Chief MRP, Planning and Admin see all vendors. Roles are assigned to users in User Management.</Note>
+      <Note>Vendors see only their own data. MRPs see only the vendors assigned to them (effective-dated). Chief MRP and Admin see all vendors. Roles are assigned to users in User Management.</Note>
       <DataTable rows={roles} rowKey={(r) => r.role_id} columns={[
         { key: "c", header: "Role", cell: (r) => <span className="font-mono text-xs">{r.role_code}</span> },
         { key: "n", header: "Name", cell: (r) => r.role_name },

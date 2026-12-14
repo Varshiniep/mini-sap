@@ -24,7 +24,7 @@ export async function assignedVendorIds(mrpId: string, onDate = businessToday())
 
 /**
  * Vendor IDs this session may see, or null for "all vendors".
- * Vendor -> own vendor only. MRP -> assigned vendors only. Chief/Planning/Admin -> all.
+ * Vendor -> own vendor only. MRP -> assigned vendors only. Chief/Admin -> all.
  */
 export async function visibleVendorIds(s: SessionPayload): Promise<string[] | null> {
   if (s.role === "VENDOR") return s.vendorId ? [s.vendorId] : [];

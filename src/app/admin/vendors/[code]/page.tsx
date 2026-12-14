@@ -4,8 +4,8 @@ import { prisma } from "@/lib/db";
 import { PageHeader } from "@/components/ui";
 import { loadVendorProfile, VendorProfileView } from "@/components/screens/vendor-detail";
 
-export default async function Page({ params }: PageProps<"/planning/vendors/[code]">) {
-  await requireRole("PLANNING");
+export default async function Page({ params }: PageProps<"/admin/vendors/[code]">) {
+  await requireRole("ADMIN");
   const { code } = await params;
   const vendor = await prisma.vendor.findUnique({ where: { vendor_code: decodeURIComponent(code) } });
   if (!vendor) notFound();

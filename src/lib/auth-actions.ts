@@ -18,7 +18,7 @@ const LoginSchema = z.object({
 export type LoginState = { error?: string; fieldErrors?: Record<string, string[]> } | undefined;
 
 // Role precedence if a user ever holds more than one active role.
-const ROLE_ORDER: PortalRole[] = ["ADMIN", "CHIEF_MRP", "MRP", "PLANNING", "VENDOR"];
+const ROLE_ORDER: PortalRole[] = ["ADMIN", "CHIEF_MRP", "MRP", "VENDOR"];
 
 async function clientIp() {
   const h = await headers();
@@ -114,7 +114,8 @@ export async function login(_prev: LoginState, formData: FormData): Promise<Logi
     },
     timeout,
   );
-  redirect(PORTALS[role].base);
+  // After an admin password reset, send the user straight to the change-password form.
+  redirect(user.password_reset_required ? `${PORTALS[role].base}/profile` : PORTALS[role].base);
 }
 
 export async function logout() {

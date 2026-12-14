@@ -4,7 +4,7 @@ import { readSheet } from "read-excel-file/node";
 import { prisma } from "@/lib/db";
 
 /**
- * Production plan upload from Excel (Planning portal only).
+ * Production plan Excel parsing and validation (used by the MRP plan feasibility check).
  *
  * The sheet holds whole-material demand per date / plant / shop / material.
  * Every row is checked and staged in integration.import_batch / import_row.

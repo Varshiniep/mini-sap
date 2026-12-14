@@ -2,17 +2,27 @@ import { requireRole } from "@/lib/dal";
 import { prisma } from "@/lib/db";
 import { Card, Kpi, PageHeader, DataTable, Badge } from "@/components/ui";
 import { fmtDateTime } from "@/lib/format";
+import { PieChart } from "@/components/pie-chart";
 
 export default async function AdminDashboard() {
   await requireRole("ADMIN");
-  const [byStatus, mrps, activeMrps, resets, logins, audit] = await Promise.all([
+  const today = new Date();
+  const [byStatus, mrps, activeMrps, resets, logins, audit, roleRows, vendors, materials, plants, shops, allocations, failed24] = await Promise.all([
     prisma.app_user.groupBy({ by: ["account_status"], _count: true }),
     prisma.mrp.count(),
     prisma.mrp.count({ where: { is_active: true } }),
     prisma.app_user.count({ where: { OR: [{ password_reset_required: true }, { account_status: "LOCKED" }] } }),
     prisma.login_history.findMany({ orderBy: { attempted_at: "desc" }, take: 8 }),
     prisma.audit_log.findMany({ orderBy: { occurred_at: "desc" }, take: 8 }),
+    prisma.user_role.findMany({ where: { effective_from: { lte: today }, OR: [{ effective_to: null }, { effective_to: { gte: today } }] }, select: { role: { select: { role_code: true } } } }),
+    prisma.vendor.count(),
+    prisma.material.count(),
+    prisma.plant.count(),
+    prisma.shop.count(),
+    prisma.vendor_material_allocation.count(),
+    prisma.login_history.count({ where: { is_success: false, attempted_at: { gte: new Date(today.getTime() - 86_400_000) } } }),
   ]);
+  const byRole = (c: string) => roleRows.filter((r) => r.role.role_code === c).length;
   const n = (s: string) => byStatus.find((b) => b.account_status === s)?._count ?? 0;
   const total = byStatus.reduce((a, b) => a + b._count, 0);
   return (
@@ -25,6 +35,31 @@ export default async function AdminDashboard() {
         <Kpi label="Total MRPs" value={mrps} href="/admin/mrps" />
         <Kpi label="Active MRPs" value={activeMrps} />
         <Kpi label="Pending account actions" value={resets} hint="Locked or reset required" />
+      </div>
+      <div className="grid gap-4 sm:grid-cols-3 lg:grid-cols-6">
+        <Kpi label="Vendors" value={vendors} href="/admin/vendors" />
+        <Kpi label="Materials" value={materials} href="/admin/materials" />
+        <Kpi label="Plants" value={plants} href="/admin/plants" />
+        <Kpi label="Shops" value={shops} href="/admin/plants" />
+        <Kpi label="Vendor-material allocations" value={allocations} href="/admin/allocations" />
+        <Kpi label="Failed sign-ins (24 h)" value={failed24} href="/admin/audit" />
+      </div>
+      <div className="grid gap-4 lg:grid-cols-2">
+        <Card title="Users by role">
+          <PieChart title="Users by role" unit="users" slices={[
+            { label: "Vendor", value: byRole("VENDOR"), color: "#2563eb" },
+            { label: "MRP", value: byRole("MRP"), color: "#10b981" },
+            { label: "Chief MRP", value: byRole("CHIEF_MRP"), color: "#f59e0b" },
+            { label: "Admin", value: byRole("ADMIN"), color: "#8b5cf6" },
+          ]} />
+        </Card>
+        <Card title="Account status">
+          <PieChart title="Account status" unit="users" slices={[
+            { label: "Active", value: n("ACTIVE"), color: "#10b981" },
+            { label: "Inactive", value: n("INACTIVE"), color: "#94a3b8" },
+            { label: "Locked", value: n("LOCKED"), color: "#ef4444" },
+          ]} />
+        </Card>
       </div>
       <div className="grid gap-4 lg:grid-cols-2">
         <Card title="Recent sign-ins">

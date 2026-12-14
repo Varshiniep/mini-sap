@@ -20,8 +20,8 @@ const ACCOUNTS = {
     "/chief/management-reports", "/chief/vendor-analysis?days=60", "/chief/fg-coverage", "/chief/mrp-reports/analytics?mrp=MRP002", "/chief/archive", "/chief/archive?type=MRP_DAILY&mrp=MRP002",
     "/chief/heatmap?category=L2&plant=HVF1", "/chief/heatmap?material=100", "/chief/consolidated?vendor=V001", "/chief/plan-changes?change=PCR-2026-12-001",
     ...Array.from({ length: 10 }, (_, i) => `/chief/power-bi?page=${i + 1}`)],
-  ADMIN01: ["/admin", "/admin/users", "/admin/mrps", "/admin/settings", "/admin/profile", "/admin/roles", "/admin/audit", "/admin/audit?action=SUBMIT"],
-  PLAN01: ["/planning", "/planning/vendors", `/planning/vendors/${OTHER_VENDOR}`, "/planning/materials", "/planning/materials?type=KD", "/planning/plants", "/planning/allocations", "/planning/assignments", "/planning/production-plan?date=2026-12-14", "/planning/plan-change"],
+  ADMIN01: ["/admin", "/admin/users", "/admin/users?role=MRP", "/admin/users/MRP001", "/admin/mrps", "/admin/mrps/MRP001", "/admin/settings", "/admin/profile", "/admin/roles", "/admin/audit", "/admin/audit?action=SUBMIT",
+    "/admin/vendors", `/admin/vendors/${OTHER_VENDOR}`, "/admin/materials", "/admin/materials?type=KD", "/admin/plants", "/admin/allocations", "/admin/assignments"],
 };
 
 let failures = 0;
@@ -94,7 +94,7 @@ for (const [id, paths] of Object.entries(ACCOUNTS)) {
 // Signed-out user is sent to /login.
 {
   const ctx = await browser.newContext(); const page = await ctx.newPage();
-  await page.goto(`${BASE}/planning/materials`);
+  await page.goto(`${BASE}/admin/materials`);
   ok(new URL(page.url()).pathname === "/login", "signed-out user is redirected to /login");
   await ctx.close();
 }
@@ -201,9 +201,10 @@ for (const id of ["MRP002", "MRP003"]) {
   }
   await ctx.close();
   const ctx2 = await browser.newContext(); const page2 = await ctx2.newPage();
+  const gone = await page2.goto(`${BASE}/planning`);
+  ok(gone.status() === 404, "the Planning portal no longer exists");
   await login(page2, "PLAN01");
-  await page2.goto(`${BASE}/planning/plan-change`);
-  ok(await page2.locator("[data-plan-change-list] tbody tr", { hasText: "PCR-2026-12-001" }).count() === 1, "Plan Change Upload lists PCR-2026-12-001");
+  ok((await page2.locator("body").innerText()).includes("No active role"), "the old Planning sign-in has no portal");
   await ctx2.close();
 }
 
@@ -218,12 +219,12 @@ for (const id of ["MRP002", "MRP003"]) {
     const body = await r.body();
     ok(r.status() === 200 && body.subarray(0, 5).toString() === "%PDF-", `Chief ${kind.split("&")[0]} report downloads as a PDF`);
   }
-  ok(await page.locator("[data-mrp-status] tbody tr").count() === 3, "Chief dashboard lists the 3 MRPs' report status");
+  ok(await page.locator("[data-mrp-status] tbody tr").count() === 9, "Chief dashboard lists the 9 MRPs' report status");
   await page.goto(`${BASE}/chief/consolidated?date=2026-12-11`);
   const vend = await page.locator("[data-consolidated-vendors] tbody tr").count();
   const codes = await page.locator("[data-consolidated-vendors] tbody tr td:nth-child(2)").allInnerTexts();
-  ok(vend >= 66 && new Set(codes).size === vend, `consolidated vendor coverage has one row per vendor (${vend})`);
-  ok(await page.locator("[data-mrp-compare] tbody tr").count() === 3, "consolidated report compares the 3 MRPs");
+  ok(vend >= 198 && new Set(codes).size === vend, `consolidated vendor coverage has one row per vendor (${vend})`);
+  ok(await page.locator("[data-mrp-compare] tbody tr").count() === 9, "consolidated report compares the 9 MRPs");
   ok(await page.locator("[data-parameter-compare] tbody tr").count() === 15, "consolidated report compares the 15 checklist parameters");
   const csv = await page.request.get(`${BASE}/chief/export?kind=vendors&date=2026-12-11`);
   ok(csv.ok() && (csv.headers()["content-type"] ?? "").includes("text/csv") && (await csv.text()).split("\n").length > 60, "vendor table downloads as Excel (CSV)");

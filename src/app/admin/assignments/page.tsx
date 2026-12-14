@@ -4,7 +4,7 @@ import { DataTable, PageHeader, Badge, statusTone } from "@/components/ui";
 import { fmtDate } from "@/lib/format";
 
 export default async function Page() {
-  await requireRole("PLANNING");
+  await requireRole("ADMIN");
   const rows = await prisma.mrp_vendor_assignment.findMany({ include: { mrp: true, vendor: true }, orderBy: [{ mrp: { mrp_code: "asc" } }, { vendor: { vendor_code: "asc" } }, { effective_from: "asc" }] });
   return (
     <div>

@@ -4,7 +4,7 @@ import { activeOn } from "@/components/screens/vendor-detail";
 import { Card, PageHeader } from "@/components/ui";
 
 export default async function Page() {
-  await requireRole("PLANNING");
+  await requireRole("ADMIN");
   const plants = await prisma.plant.findMany({
     include: { shop: { include: { _count: { select: { vendor_material_allocation: { where: { status: "ACTIVE", ...activeOn() } } } } }, orderBy: { shop_code: "asc" } } },
     orderBy: { plant_code: "asc" },

@@ -53,7 +53,7 @@ export default async function Page({ searchParams }: PageProps<"/mrp/plan-feasib
       <Card title="Upload a plan change to check">
         <p className="mb-2 text-sm text-slate-600">
           Upload the plan change Excel file with only the changed days (same headings as the plan template). Its quantities replace those days of the active plan
-          and the feasibility of every affected part is checked below. The plan itself is not changed; Planning publishes plan changes.
+          and the feasibility of every affected part is checked below. The production plan itself is not changed here.
         </p>
         {sc.kind === "check" && (
           <p data-check-info className="mb-2 rounded border border-slate-200 bg-brand-50 px-3 py-2 text-sm text-slate-700">
@@ -100,7 +100,7 @@ export default async function Page({ searchParams }: PageProps<"/mrp/plan-feasib
       {sc.kind === "change" && (
         <Card title={`Send to the Chief MRP (${sc.changeCode})`}>
           <p className="mb-2 text-sm text-slate-600">
-            The result of each changed part of your vendors goes to the Chief MRP&apos;s Plan Change Reports with its figures and reasons.
+            The result of each changed part of your vendors goes to the Chief MRP&apos;s Production Plan Feasibility page with its figures and reasons.
             {sent?.investigated_at ? ` Last sent ${fmtDateTime(sent.investigated_at)}.` : " Not sent yet."}
           </p>
           <SendFeasibilityForm change={sc.changeCode} parts={changedForMe} />

@@ -10,7 +10,6 @@ const ROLE_LABEL: Record<string, string> = {
   MRP: "MRP",
   CHIEF_MRP: "Chief MRP",
   ADMIN: "Admin",
-  PLANNING: "Planning",
 };
 
 export async function PortalShell({ portal, session, children }: { portal: Portal; session: SessionPayload; children: ReactNode }) {
