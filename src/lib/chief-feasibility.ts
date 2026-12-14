@@ -37,7 +37,7 @@ export async function consolidatedFeasibility(changeCode: string) {
   const action = all.filter((p) => p.result === "NOT_FEASIBLE" || p.result === "FEASIBLE_AFTER_REPLENISHMENT")
     .sort((a, b) => RESULT_ORDER.indexOf(a.result) - RESULT_ORDER.indexOf(b.result) || (a.firstShort ?? "9").localeCompare(b.firstShort ?? "9") || b.shortTotal - a.shortTotal);
   return {
-    date, label: sc.label, rows, action, affected: affectedPlan(all),
+    date, label: sc.label, rows, action, all, affected: affectedPlan(all),
     overall: all.length ? worst(all.map((p) => p.result)) : null,
     totals: { parts: all.length, short: all.reduce((a, p) => a + p.shortTotal, 0), produce: all.reduce((a, p) => a + p.produceTotal, 0) },
   };
@@ -59,7 +59,7 @@ function summarise(perMrp: MrpParts[]) {
   const all = perMrp.flatMap(({ m, parts }) => parts.map((p) => ({ ...p, mrpCode: m.mrp_code })));
   const action = all.filter((p) => p.result !== "FEASIBLE")
     .sort((a, b) => RESULT_ORDER.indexOf(a.result) - RESULT_ORDER.indexOf(b.result) || (a.firstShort ?? "9").localeCompare(b.firstShort ?? "9") || b.shortTotal - a.shortTotal);
-  return { rows, action, affected: affectedPlan(all), overall: all.length ? worst(all.map((p) => p.result)) : null,
+  return { rows, action, all, affected: affectedPlan(all), overall: all.length ? worst(all.map((p) => p.result)) : null,
     totals: { parts: all.length, short: all.reduce((a, p) => a + p.shortTotal, 0), produce: all.reduce((a, p) => a + p.produceTotal, 0) } };
 }
 

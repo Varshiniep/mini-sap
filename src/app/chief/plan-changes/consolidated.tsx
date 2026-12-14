@@ -1,6 +1,7 @@
 import { Badge } from "@/components/ui";
 import { RESULT_LABEL, RESULT_TONE, type PartFeasibility, type Result } from "@/lib/plan-feasibility";
 import { fmtDate, fmtQty } from "@/lib/format";
+import { FeasibilityPies } from "@/components/screens/feasibility-pies";
 
 const th = "border border-slate-300 bg-slate-100 px-2 py-1.5 text-left text-xs font-semibold text-slate-700 whitespace-nowrap";
 const td = "border border-slate-200 px-2 py-1 text-sm text-slate-800 align-top";
@@ -9,13 +10,14 @@ type Row = { code: string; name: string; parts: number; feasible: number; monito
 type Affected = { date: string; plant: string; shop: string; parts: number; short: number; vendors: string[] };
 
 /** One plan checked across MRPs: per-MRP results, where and when shortages come, and each part that needs action with the reasons. */
-export function ConsolidatedFeasibility({ date, rows, affected, action, extra }: {
-  date: string; rows: Row[]; affected: Affected[]; action: (PartFeasibility & { mrpCode: string })[];
+export function ConsolidatedFeasibility({ date, rows, affected, action, extra, all }: {
+  date: string; rows: Row[]; affected: Affected[]; action: (PartFeasibility & { mrpCode: string })[]; all?: PartFeasibility[];
   extra?: (code: string) => React.ReactNode;
 }) {
   const dl = (d: string | null) => (d ? `${fmtDate(d)} (D+${Math.round((Date.parse(d) - Date.parse(date)) / 86400000)})` : "-");
   return (
     <div className="space-y-4">
+      {all && all.length > 0 && <FeasibilityPies parts={all} />}
       <div className="overflow-x-auto">
         <table className="w-full border-collapse">
           <thead><tr>{["MRP", ...(extra ? ["Plan change file"] : []), "Changed parts", "Feasible", "With monitoring", "After replenishment", "Not feasible", "First shortage", "Shortage qty", "To produce (D+3 on)", "Result"].map((h) => <th key={h} className={th}>{h}</th>)}</tr></thead>

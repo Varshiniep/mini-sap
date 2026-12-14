@@ -10,6 +10,7 @@ import { affectedPlan, checkFeasibility, feasibilityScenarios, resolveScenario, 
 import { fmtDate, fmtDateTime, fmtQty, qs } from "@/lib/format";
 import { SendFeasibilityForm } from "./send-form";
 import { CheckPlanForm } from "./check-form";
+import { FeasibilityPies } from "@/components/screens/feasibility-pies";
 
 const th = "border border-slate-300 bg-slate-100 px-2 py-1.5 text-left text-xs font-semibold text-slate-700 whitespace-nowrap";
 const td = "border border-slate-200 px-2 py-1 text-sm text-slate-800 align-top";
@@ -95,6 +96,7 @@ export default async function Page({ searchParams }: PageProps<"/mrp/plan-feasib
           <Kpi label="To produce D+3 to D+5" value={fmtQty(produceTotal)} />
           <Kpi label="Short by D+2" value={fmtQty(shortTotal)} hint={firstShort ? `from ${fmtDate(firstShort)}` : "none"} />
         </div>
+        {scoped.length > 0 && <div className="mt-4 border-t border-slate-100 pt-4"><FeasibilityPies parts={scoped} /></div>}
       </Card>
 
       {sc.kind === "change" && (

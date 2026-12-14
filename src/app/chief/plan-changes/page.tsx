@@ -75,7 +75,7 @@ export default async function Page({ searchParams }: PageProps<"/chief/plan-chan
         actions={<ExportButtons pdfHref={`/chief/pdf?kind=plan-change&change=${encodeURIComponent(c.change_code)}`} pdfLabel="Download PDF" />} />
       <Card title={<span data-mrp-checks>Plan change files checked by the MRPs (consolidated){mc.overall && <> <Badge tone={RESULT_TONE[mc.overall]}>{RESULT_LABEL[mc.overall]}</Badge></>}</span>}>
         <p className="mb-3 text-sm text-slate-600">Each MRP uploads a plan change file in their portal and checks it for their vendors. The latest file of each MRP (last 30 days) is checked again here for D+0 to D+5 from {fmtDate(mc.date)} and put together.</p>
-        <ConsolidatedFeasibility date={mc.date} rows={mc.rows} affected={mc.affected} action={mc.action} extra={(code) => {
+        <ConsolidatedFeasibility date={mc.date} rows={mc.rows} affected={mc.affected} action={mc.action} all={mc.all} extra={(code) => {
           const f = mc.files.find((x) => x.code === code);
           return f?.fileName ? <span><span className="font-medium">{f.fileName}</span><div className="text-[11px] text-slate-500">{f.uploadedAt ? fmtDateTime(f.uploadedAt) : ""} · {f.changedLines} changed lines · {f.plan}{f.reason ? ` · ${f.reason}` : ""}</div></span> : <span className="text-xs text-slate-400">no file uploaded</span>;
         }} />
@@ -112,7 +112,7 @@ export default async function Page({ searchParams }: PageProps<"/chief/plan-chan
 
       {cf && (
         <Card title={<span data-consolidated-feasibility>Plan change {c.change_code}: feasibility across all MRPs (D+0 to D+5 from {fmtDate(cf.date)}) {cf.overall && <Badge tone={RESULT_TONE[cf.overall]}>{RESULT_LABEL[cf.overall]}</Badge>}</span>}>
-          <ConsolidatedFeasibility date={cf.date} rows={cf.rows} affected={cf.affected} action={cf.action} />
+          <ConsolidatedFeasibility date={cf.date} rows={cf.rows} affected={cf.affected} action={cf.action} all={cf.all} />
         </Card>
       )}
 
