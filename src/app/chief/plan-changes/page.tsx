@@ -9,6 +9,7 @@ import { ReviewForm } from "../review-form";
 import { ExportButtons } from "@/components/export-buttons";
 import { consolidatedFeasibility, mrpCheckFeasibility } from "@/lib/chief-feasibility";
 import { ConsolidatedFeasibility } from "./consolidated";
+import { SimpleFeasibility } from "./simple";
 import { RESULT_LABEL } from "@/lib/plan-feasibility";
 
 const RESULT_TONE: Record<string, string> = { FEASIBLE: "green", FEASIBLE_WITH_MONITORING: "yellow", FEASIBLE_AFTER_REPLENISHMENT: "orange", NOT_FEASIBLE: "red" };
@@ -63,8 +64,6 @@ export default async function Page({ searchParams }: PageProps<"/chief/plan-chan
     if (!m[f.allocation_id] || m[f.allocation_id].version_no < f.version_no) m[f.allocation_id] = f;
     return m;
   }, {}));
-  const investigated = new Set(fa.map((f) => f.allocation_id));
-  const notInvestigated = uniq(lines.filter((l) => !investigated.has(l.allocation_id)).map((l) => l.allocation_id)).length;
   const origV = c.production_plan_version_plan_change_request_original_version_idToproduction_plan_version;
   const revV = c.production_plan_version_plan_change_request_revised_version_idToproduction_plan_version;
   const [cf, mc] = await Promise.all([consolidatedFeasibility(c.change_code), mrpCheckFeasibility()]);
@@ -73,16 +72,6 @@ export default async function Page({ searchParams }: PageProps<"/chief/plan-chan
     <div className="space-y-4">
       <PageHeader title="Production Plan Feasibility" subtitle="Revised plans, what changed, and whether every MRP can meet them."
         actions={<ExportButtons pdfHref={`/chief/pdf?kind=plan-change&change=${encodeURIComponent(c.change_code)}`} pdfLabel="Download PDF" />} />
-      <Card title={<span data-mrp-checks>Plan change files checked by the MRPs (consolidated){mc.overall && <> <Badge tone={RESULT_TONE[mc.overall]}>{RESULT_LABEL[mc.overall]}</Badge></>}</span>}>
-        <p className="mb-3 text-sm text-slate-600">Each MRP uploads a plan change file in their portal and checks it for their vendors. The latest file of each MRP (last 30 days) is checked again here for D+0 to D+5 from {fmtDate(mc.date)} and put together.</p>
-        <ConsolidatedFeasibility date={mc.date} rows={mc.rows} affected={mc.affected} action={mc.action} all={mc.all} extra={(code) => {
-          const f = mc.files.find((x) => x.code === code);
-          return f?.fileName ? <span><span className="font-medium">{f.fileName}</span><div className="text-[11px] text-slate-500">{f.uploadedAt ? fmtDateTime(f.uploadedAt) : ""} · {f.changedLines} changed lines · {f.plan}{f.reason ? ` · ${f.reason}` : ""}</div></span> : <span className="text-xs text-slate-400">no file uploaded</span>;
-        }} />
-        {mc.files.some((f) => !f.fileName) && <p className="mt-2 text-xs text-slate-500">No plan change file from {mc.files.filter((f) => !f.fileName).map((f) => f.code).join(", ")} in the last 30 days.</p>}
-      </Card>
-
-      <h2 className="pt-2 text-base font-semibold text-slate-800">Published plan changes</h2>
       <FilterBar>
         <FilterField label="Plan change">
           <select name="change" defaultValue={c.change_code} className={inputCls}>
@@ -111,27 +100,18 @@ export default async function Page({ searchParams }: PageProps<"/chief/plan-chan
       </div>
 
       {cf && (
-        <Card title={<span data-consolidated-feasibility>Plan change {c.change_code}: feasibility across all MRPs (D+0 to D+5 from {fmtDate(cf.date)}) {cf.overall && <Badge tone={RESULT_TONE[cf.overall]}>{RESULT_LABEL[cf.overall]}</Badge>}</span>}>
-          <ConsolidatedFeasibility date={cf.date} rows={cf.rows} affected={cf.affected} action={cf.action} all={cf.all} />
+        <Card title={<span data-consolidated-feasibility>Plan change {c.change_code}: combined feasibility for all MRPs (D+0 to D+5 from {fmtDate(cf.date)})</span>}>
+          <SimpleFeasibility date={cf.date} parts={cf.all} mrps={cf.rows.length} />
+          <details className="mt-4">
+            <summary className="cursor-pointer text-sm font-medium text-brand-600">Per-MRP summary and where the shortage comes</summary>
+            <div className="mt-3"><ConsolidatedFeasibility date={cf.date} rows={cf.rows} affected={cf.affected} action={[]} hideAction /></div>
+          </details>
         </Card>
       )}
 
-      <div className="grid gap-4 lg:grid-cols-2">
-        <Card title={`Affected vendors (${vendors.length})`}>
-          <div className="max-h-72 overflow-auto">
-            <table className="w-full border-collapse">
-              <thead className="sticky top-0"><tr>{["Vendor", "MRP", "Lines", "Net change"].map((h) => <th key={h} className={th}>{h}</th>)}</tr></thead>
-              <tbody>{vendors.map((v) => <tr key={v.code}><td className={td}><span className="font-medium">{v.code}</span> {v.name}</td><td className={td}>{v.mrp}</td><td className={`${td} text-right`}>{v.lines}</td><td className={`${td} text-right ${v.diff > 0 ? "text-red-700" : ""}`}>{v.diff > 0 ? "+" : ""}{fmtQty(v.diff)}</td></tr>)}</tbody>
-            </table>
-          </div>
-        </Card>
-        <Card title={`Affected plants and shops (${shops.length})`}>
-          <div className="flex flex-wrap gap-2">{shops.map((s) => <Badge key={s} tone="grey">{s}</Badge>)}</div>
-          <p className="mt-3 text-sm text-slate-600">{materials.length} materials changed. Feasibility checked for {investigated.size} parts; {notInvestigated} changed parts have no feasibility check yet.</p>
-        </Card>
-      </div>
-
-      <Card title={`Feasibility sent by the MRPs (${fa.length})`}>
+      <details className="rounded-lg border border-slate-200 bg-white px-4 py-3">
+      <summary className="cursor-pointer text-sm font-semibold text-slate-800">Checks sent by the MRPs for review ({fa.length})</summary>
+      <div className="mt-3">
         {fa.length === 0 ? <p className="text-sm text-slate-400">No MRP has investigated this change yet.</p> : (
           <ul data-feasibility className="space-y-3">
             {fa.map((f) => {
@@ -168,9 +148,12 @@ export default async function Page({ searchParams }: PageProps<"/chief/plan-chan
             })}
           </ul>
         )}
-      </Card>
+      </div>
+      </details>
 
-      <Card title={`Changed lines (${lines.length})`}>
+      <details className="rounded-lg border border-slate-200 bg-white px-4 py-3">
+      <summary className="cursor-pointer text-sm font-semibold text-slate-800">Changed plan lines ({lines.length})</summary>
+      <div className="mt-3">
         <div className="max-h-[60vh] overflow-auto">
           <table data-change-lines className="w-full border-collapse">
             <thead className="sticky top-0"><tr>{["Date", "Plant / shop", "Vendor", "MRP", "Material", "Previous", "Revised", "Difference"].map((h) => <th key={h} className={th}>{h}</th>)}</tr></thead>
@@ -191,7 +174,20 @@ export default async function Page({ searchParams }: PageProps<"/chief/plan-chan
           </table>
         </div>
         <p className="mt-2 text-xs text-slate-500"><Link className="text-brand-600 hover:underline" href="/chief/archive?type=PLAN_CHANGE">Earlier plan change reports in the archive</Link></p>
-      </Card>
+      </div>
+      </details>
+
+      <details className="rounded-lg border border-slate-200 bg-white px-4 py-3">
+      <summary data-mrp-checks className="cursor-pointer text-sm font-semibold text-slate-800">Unpublished plan change files checked by the MRPs {mc.overall && <Badge tone={RESULT_TONE[mc.overall]}>{RESULT_LABEL[mc.overall]}</Badge>}</summary>
+      <div className="mt-3">
+        <p className="mb-3 text-sm text-slate-600">Each MRP uploads a plan change file in their portal and checks it for their vendors. The latest file of each MRP (last 30 days) is checked again here for D+0 to D+5 from {fmtDate(mc.date)} and put together.</p>
+        <ConsolidatedFeasibility date={mc.date} rows={mc.rows} affected={mc.affected} action={mc.action} all={mc.all} extra={(code) => {
+          const f = mc.files.find((x) => x.code === code);
+          return f?.fileName ? <span><span className="font-medium">{f.fileName}</span><div className="text-[11px] text-slate-500">{f.uploadedAt ? fmtDateTime(f.uploadedAt) : ""} · {f.changedLines} changed lines · {f.plan}{f.reason ? ` · ${f.reason}` : ""}</div></span> : <span className="text-xs text-slate-400">no file uploaded</span>;
+        }} />
+        {mc.files.some((f) => !f.fileName) && <p className="mt-2 text-xs text-slate-500">No plan change file from {mc.files.filter((f) => !f.fileName).map((f) => f.code).join(", ")} in the last 30 days.</p>}
+      </div>
+      </details>
     </div>
   );
 }

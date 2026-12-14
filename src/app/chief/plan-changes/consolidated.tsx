@@ -10,8 +10,8 @@ type Row = { code: string; name: string; parts: number; feasible: number; monito
 type Affected = { date: string; plant: string; shop: string; parts: number; short: number; vendors: string[] };
 
 /** One plan checked across MRPs: per-MRP results, where and when shortages come, and each part that needs action with the reasons. */
-export function ConsolidatedFeasibility({ date, rows, affected, action, extra, all }: {
-  date: string; rows: Row[]; affected: Affected[]; action: (PartFeasibility & { mrpCode: string })[]; all?: PartFeasibility[];
+export function ConsolidatedFeasibility({ date, rows, affected, action, extra, all, hideAction = false }: {
+  date: string; rows: Row[]; affected: Affected[]; action: (PartFeasibility & { mrpCode: string })[]; all?: PartFeasibility[]; hideAction?: boolean;
   extra?: (code: string) => React.ReactNode;
 }) {
   const dl = (d: string | null) => (d ? `${fmtDate(d)} (D+${Math.round((Date.parse(d) - Date.parse(date)) / 86400000)})` : "-");
@@ -52,7 +52,7 @@ export function ConsolidatedFeasibility({ date, rows, affected, action, extra, a
           </table></div>
         )}
       </div>
-      <div>
+      {!hideAction && <div>
         <div className="mb-1 text-xs font-semibold uppercase text-slate-500">Parts that need action: vendor stock, why, and what to change ({action.length})</div>
         {action.length === 0 ? <p className="text-sm text-slate-500">Every changed part can be met.</p> : (
           <div className="max-h-[36rem] overflow-auto"><table data-feasibility-action className="w-full border-collapse">
@@ -73,7 +73,7 @@ export function ConsolidatedFeasibility({ date, rows, affected, action, extra, a
             ))}</tbody>
           </table></div>
         )}
-      </div>
+      </div>}
     </div>
   );
 }

@@ -1,19 +1,7 @@
-import { notFound } from "next/navigation";
-import { requireRole } from "@/lib/dal";
-import { prisma } from "@/lib/db";
-import { PageHeader } from "@/components/ui";
-import { loadVendorProfile, VendorProfileView } from "@/components/screens/vendor-detail";
+import { redirect } from "next/navigation";
 
-export default async function Page({ params }: PageProps<"/admin/vendors/[code]">) {
-  await requireRole("ADMIN");
-  const { code } = await params;
-  const vendor = await prisma.vendor.findUnique({ where: { vendor_code: decodeURIComponent(code) } });
-  if (!vendor) notFound();
-  const profile = await loadVendorProfile(vendor.vendor_id);
-  return (
-    <div>
-      <PageHeader title={`${vendor.vendor_code} · ${vendor.vendor_name}`} />
-      <VendorProfileView profile={profile!} />
-    </div>
-  );
+// Vendor, allocation and MRP-vendor assignment screens are not part of the Admin portal.
+// Vendor update status is in the Chief MRP portal (Vendor Update Status).
+export default function Page() {
+  redirect("/admin");
 }

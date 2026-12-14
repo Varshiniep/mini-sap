@@ -1,13 +1,7 @@
-import { requireRole } from "@/lib/dal";
-import { PageHeader } from "@/components/ui";
-import { VendorStatusTable } from "@/components/screens/vendor-list";
+import { redirect } from "next/navigation";
 
-export default async function Page() {
-  await requireRole("ADMIN");
-  return (
-    <div>
-      <PageHeader title="Vendors" subtitle="Vendor master with today's update status." />
-      <VendorStatusTable vendorIds={null} linkBase="/admin/vendors" />
-    </div>
-  );
+// Vendor, allocation and MRP-vendor assignment screens are not part of the Admin portal.
+// Vendor update status is in the Chief MRP portal (Vendor Update Status).
+export default function Page() {
+  redirect("/admin");
 }

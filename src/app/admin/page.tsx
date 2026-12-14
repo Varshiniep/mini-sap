@@ -7,7 +7,7 @@ import { PieChart } from "@/components/pie-chart";
 export default async function AdminDashboard() {
   await requireRole("ADMIN");
   const today = new Date();
-  const [byStatus, mrps, activeMrps, resets, logins, audit, roleRows, vendors, materials, plants, shops, allocations, failed24] = await Promise.all([
+  const [byStatus, mrps, activeMrps, resets, logins, audit, roleRows, materials, plants, shops, failed24] = await Promise.all([
     prisma.app_user.groupBy({ by: ["account_status"], _count: true }),
     prisma.mrp.count(),
     prisma.mrp.count({ where: { is_active: true } }),
@@ -15,11 +15,9 @@ export default async function AdminDashboard() {
     prisma.login_history.findMany({ orderBy: { attempted_at: "desc" }, take: 8 }),
     prisma.audit_log.findMany({ orderBy: { occurred_at: "desc" }, take: 8 }),
     prisma.user_role.findMany({ where: { effective_from: { lte: today }, OR: [{ effective_to: null }, { effective_to: { gte: today } }] }, select: { role: { select: { role_code: true } } } }),
-    prisma.vendor.count(),
     prisma.material.count(),
     prisma.plant.count(),
     prisma.shop.count(),
-    prisma.vendor_material_allocation.count(),
     prisma.login_history.count({ where: { is_success: false, attempted_at: { gte: new Date(today.getTime() - 86_400_000) } } }),
   ]);
   const byRole = (c: string) => roleRows.filter((r) => r.role.role_code === c).length;
@@ -36,12 +34,10 @@ export default async function AdminDashboard() {
         <Kpi label="Active MRPs" value={activeMrps} />
         <Kpi label="Pending account actions" value={resets} hint="Locked or reset required" />
       </div>
-      <div className="grid gap-4 sm:grid-cols-3 lg:grid-cols-6">
-        <Kpi label="Vendors" value={vendors} href="/admin/vendors" />
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <Kpi label="Materials" value={materials} href="/admin/materials" />
         <Kpi label="Plants" value={plants} href="/admin/plants" />
         <Kpi label="Shops" value={shops} href="/admin/plants" />
-        <Kpi label="Vendor-material allocations" value={allocations} href="/admin/allocations" />
         <Kpi label="Failed sign-ins (24 h)" value={failed24} href="/admin/audit" />
       </div>
       <div className="grid gap-4 lg:grid-cols-2">
