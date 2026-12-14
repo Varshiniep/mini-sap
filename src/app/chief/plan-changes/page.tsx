@@ -4,7 +4,8 @@ import { requireRole } from "@/lib/dal";
 import { prisma } from "@/lib/db";
 import { PageHeader, Card, Badge, Kpi, FilterBar, FilterField, inputCls } from "@/components/ui";
 import { fmtDate, fmtDateTime, fmtQty } from "@/lib/format";
-import { reviewFeasibility } from "../actions";
+import { reviewFeasibility, decidePlanChange } from "../actions";
+import { latestPlanDecision } from "@/lib/plan-decision";
 import { ReviewForm } from "../review-form";
 import { ExportButtons } from "@/components/export-buttons";
 import { consolidatedFeasibility, mrpCheckFeasibility } from "@/lib/chief-feasibility";
@@ -66,7 +67,7 @@ export default async function Page({ searchParams }: PageProps<"/chief/plan-chan
   }, {}));
   const origV = c.production_plan_version_plan_change_request_original_version_idToproduction_plan_version;
   const revV = c.production_plan_version_plan_change_request_revised_version_idToproduction_plan_version;
-  const [cf, mc] = await Promise.all([consolidatedFeasibility(c.change_code), mrpCheckFeasibility()]);
+  const [cf, mc, decision] = await Promise.all([consolidatedFeasibility(c.change_code), mrpCheckFeasibility(), latestPlanDecision(c.change_request_id)]);
 
   return (
     <div className="space-y-4">
@@ -102,6 +103,18 @@ export default async function Page({ searchParams }: PageProps<"/chief/plan-chan
       {cf && (
         <Card title={<span data-consolidated-feasibility>Plan change {c.change_code}: combined feasibility for all MRPs (D+0 to D+5 from {fmtDate(cf.date)})</span>}>
           <SimpleFeasibility date={cf.date} parts={cf.all} mrps={cf.rows.length} />
+          <form data-plan-decision-form action={decidePlanChange} className="mt-4 rounded-lg border border-brand-200 bg-brand-50 px-4 py-3">
+            <input type="hidden" name="change" value={c.change_code} />
+            <div className="text-sm font-semibold text-slate-800">Chief MRP decision (shown to all MRPs)</div>
+            <label className="mt-2 flex items-center gap-2 text-sm font-medium text-slate-800">
+              <input type="checkbox" name="feasible" defaultChecked={decision?.feasible ?? false} className="h-4 w-4" /> Plan change is feasible
+            </label>
+            <textarea name="remark" rows={2} defaultValue={decision?.remark ?? ""} placeholder="Remark for the MRPs (optional), e.g. V012 to send 120 pcs by 17 Dec" className={`${inputCls} mt-2 w-full`} />
+            <div className="mt-2 flex flex-wrap items-center gap-3">
+              <button type="submit" className="rounded-md bg-brand-600 px-4 py-1.5 text-sm font-medium text-white hover:bg-brand-700">Submit</button>
+              {decision && <span data-plan-decision className="text-sm text-slate-700">Last submitted {fmtDateTime(decision.at)}{decision.by ? ` by ${decision.by}` : ""}: <Badge tone={decision.feasible ? "green" : "red"}>{decision.feasible ? "Feasible" : "Not feasible"}</Badge></span>}
+            </div>
+          </form>
           <details className="mt-4">
             <summary className="cursor-pointer text-sm font-medium text-brand-600">Per-MRP summary and where the shortage comes</summary>
             <div className="mt-3"><ConsolidatedFeasibility date={cf.date} rows={cf.rows} affected={cf.affected} action={[]} hideAction /></div>

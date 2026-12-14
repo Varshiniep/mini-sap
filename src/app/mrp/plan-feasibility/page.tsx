@@ -11,6 +11,8 @@ import { fmtDate, fmtDateTime, fmtQty, qs } from "@/lib/format";
 import { SendFeasibilityForm } from "./send-form";
 import { CheckPlanForm } from "./check-form";
 import { FeasibilityPies } from "@/components/screens/feasibility-pies";
+import { SimpleFeasibility } from "@/app/chief/plan-changes/simple";
+import { latestPlanDecision } from "@/lib/plan-decision";
 
 const th = "border border-slate-300 bg-slate-100 px-2 py-1.5 text-left text-xs font-semibold text-slate-700 whitespace-nowrap";
 const td = "border border-slate-200 px-2 py-1 text-sm text-slate-800 align-top";
@@ -44,6 +46,10 @@ export default async function Page({ searchParams }: PageProps<"/mrp/plan-feasib
   const sent = sc.kind === "change" && s.mrpId
     ? await prisma.feasibility_assessment.findFirst({ where: { change_request_id: sc.changeId, mrp_id: s.mrpId }, orderBy: { investigated_at: "desc" }, select: { investigated_at: true } })
     : null;
+  const [decision, mrp] = await Promise.all([
+    sc.kind === "change" ? latestPlanDecision(sc.changeId) : null,
+    s.mrpId ? prisma.mrp.findUnique({ where: { mrp_id: s.mrpId }, select: { mrp_code: true } }) : null,
+  ]);
   const changedForMe = sc.kind === "change" ? all.filter((p) => p.changedInWindow || p.changedLater > 0).length : 0;
 
   return (
@@ -77,6 +83,18 @@ export default async function Page({ searchParams }: PageProps<"/mrp/plan-feasib
         <FilterField label="Result"><select name="result" defaultValue={result ?? ""} className={inputCls}><option value="">All results</option>{RESULTS.map((r) => <option key={r} value={r}>{RESULT_LABEL[r]}</option>)}</select></FilterField>
         {sc.kind !== "current" && <FilterField label="Parts"><select name="all" defaultValue={sp.all ?? ""} className={inputCls}><option value="">Only parts the plan changes</option><option value="1">All my parts</option></select></FilterField>}
       </FilterBar>
+
+      {decision && (
+        <div data-plan-decision className={`rounded-lg border px-4 py-3 text-sm ${decision.feasible ? "border-green-300 bg-green-50 text-green-900" : "border-red-300 bg-red-50 text-red-900"}`}>
+          <div className="text-base font-semibold">Chief MRP decision: {decision.feasible ? "plan change is feasible" : "plan change is not feasible yet"}</div>
+          <p className="mt-1">{decision.by ?? "Chief MRP"} · {fmtDateTime(decision.at)}{decision.remark ? ` · ${decision.remark}` : ""}</p>
+        </div>
+      )}
+      {sc.kind !== "current" && (
+        <Card title="Can the plan change be met? (simple view)">
+          <SimpleFeasibility date={date} parts={scoped.map((p) => ({ ...p, mrpCode: mrp?.mrp_code ?? "" }))} mrps={1} />
+        </Card>
+      )}
 
       <Card title="Result">
         <div data-feasibility-overall className="flex flex-wrap items-center gap-3">

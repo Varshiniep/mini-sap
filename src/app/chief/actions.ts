@@ -75,3 +75,17 @@ export async function generateManagementReport(fd: FormData) {
   await writeAudit({ userId: s.userId, role: s.role, portal: "CHIEF_MRP", module: "REPORTS", action: "GENERATE", entitySchema: "analytics", entityTable: "report_snapshot", entityId: row.report_id, after: { code: row.report_code, version: row.version_no } });
   revalidatePath("/chief", "layout");
 }
+
+/** Chief MRP decides a plan change: feasible (tick) or not, with a remark. The MRPs see it on their Plan Feasibility page. */
+export async function decidePlanChange(fd: FormData) {
+  const s = await requireRole("CHIEF_MRP");
+  const code = String(fd.get("change") ?? "");
+  const feasible = fd.get("feasible") === "on";
+  const remark = String(fd.get("remark") ?? "").trim().slice(0, 1000) || null;
+  const c = await prisma.plan_change_request.findUnique({ where: { change_code: code } });
+  if (!c) return;
+  await prisma.plan_change_request.update({ where: { change_request_id: c.change_request_id }, data: { status: "REVIEWED" } });
+  await writeAudit({ userId: s.userId, role: s.role, portal: "CHIEF_MRP", module: "PLAN_CHANGE", action: "PLAN_CHANGE_DECISION", entitySchema: "planning", entityTable: "plan_change_request", entityId: c.change_request_id, before: { status: c.status }, after: { changeCode: code, feasible, remark } });
+  revalidatePath("/chief", "layout");
+  revalidatePath("/mrp", "layout");
+}

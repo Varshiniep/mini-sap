@@ -3,6 +3,7 @@ import { Prisma } from "@/generated/prisma/client";
 import { prisma } from "@/lib/db";
 import { writeAudit } from "@/lib/audit";
 import type { SessionPayload } from "@/lib/session";
+import { checklistAsOf } from "@/lib/checklist-clock";
 
 export type ModuleCode = "FG_STOCK" | "FG_COVERAGE" | "ROLLING_PLAN" | "L2_STOCK" | "KD_STOCK" | "CHECKLIST" | "MAT_REQ_PLAN";
 
@@ -20,8 +21,10 @@ export type Tx = Prisma.TransactionClient;
  * (ck_late_needs_reason). Later versions inherit nothing and are never "late".
  */
 export async function lateness(vendorId: string, module: ModuleCode, date: string) {
+  // The checklist follows the demo clock (when demo mode is on), so the remark is asked for after 10:00 in the demo too.
+  const asOf = module === "CHECKLIST" ? await checklistAsOf(date) : new Date();
   const [row] = await prisma.$queryRaw<{ past_due: boolean; has_prior: boolean; due_at: Date | null }[]>`
-    SELECT now() > compliance.fn_business_ts(${date}::date, p.due_time, p.business_timezone) AS past_due,
+    SELECT ${asOf}::timestamptz > compliance.fn_business_ts(${date}::date, p.due_time, p.business_timezone) AS past_due,
            compliance.fn_business_ts(${date}::date, p.due_time, p.business_timezone) AS due_at,
            EXISTS (SELECT 1 FROM vendor_ops.vendor_submission s
                     WHERE s.vendor_id = ${vendorId}::uuid AND s.module_code = ${module}

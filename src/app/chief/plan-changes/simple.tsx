@@ -31,6 +31,23 @@ export function simpleReason(p: PartFeasibility, date: string) {
   }
 }
 
+/** What the MRP should do about this part, in one sentence. */
+export function simpleAction(p: PartFeasibility) {
+  const by = p.firstShort ? ` by ${fmtDate(p.firstShort)}` : "";
+  switch (p.result) {
+    case "FEASIBLE":
+      return "No action.";
+    case "FEASIBLE_WITH_MONITORING":
+      return `Ask ${p.vendorCode} to produce ${fmtQty(p.produceTotal)} pcs for D+3 to D+5 and watch the daily stock.`;
+    case "FEASIBLE_AFTER_REPLENISHMENT":
+      return `Ask ${p.vendorCode} to send ${fmtQty(p.shortTotal)} pcs from T1 stock or transit${by}.`;
+    default:
+      return p.noData
+        ? `Ask ${p.vendorCode} to report FG stock and coverage today; until then keep the old variant mix for this part.`
+        : `Ask ${p.vendorCode} to supply ${fmtQty(p.shortTotal)} more pcs${by}, or keep the old variant mix on that day.`;
+  }
+}
+
 /** Materials that are short for this part: the FG part itself, L2 sub-parts and low KD parts. */
 function shortMaterials(p: PartFeasibility) {
   const out: string[] = [];
@@ -45,6 +62,8 @@ function shortMaterials(p: PartFeasibility) {
  * with the result, the reason and the material that is short.
  */
 export function SimpleFeasibility({ date, parts, mrps }: { date: string; parts: Part[]; mrps: number }) {
+  const up = parts.filter((p) => p.prevTotal !== null && p.reqTotal > p.prevTotal).length;
+  const down = parts.filter((p) => p.prevTotal !== null && p.reqTotal < p.prevTotal).length;
   const count = (r: Result) => parts.filter((p) => p.result === r).length;
   const short = parts.reduce((a, p) => a + p.shortTotal, 0);
   const firstShort = parts.map((p) => p.firstShort).filter(Boolean).sort()[0] ?? null;
@@ -60,18 +79,19 @@ export function SimpleFeasibility({ date, parts, mrps }: { date: string; parts: 
       <div data-feasibility-verdict className={`rounded-lg border px-4 py-3 ${verdict.tone}`}>
         <div className="text-base font-semibold">{verdict.text}</div>
         <p className="mt-1 text-sm">
-          {parts.length} changed parts checked for all {mrps} MRPs from {fmtDate(date)} (D+0) to D+5: {ok} met from stock and coverage, {mon} need vendor production for D+3 on,
+          {parts.length} changed parts checked for {mrps === 1 ? "your" : `all ${mrps}`} MRP{mrps === 1 ? "" : "s"} from {fmtDate(date)} (D+0) to D+5: {ok} met from stock and coverage, {mon} need vendor production for D+3 on,
           {" "}{repl} need T1 stock or transit, {notOk} short.
           {short > 0 ? ` Total shortage ${fmtQty(short)} pcs, first on ${fmtDate(firstShort!)}.` : " No shortage."}
         </p>
+        <p className="mt-1 text-sm">Variant mix change: cars per day stay the same. {up} parts go up and {down} parts go down.</p>
         {shortList.length > 0 && <p className="mt-1 text-sm"><span className="font-semibold">Short materials:</span> {shortList.slice(0, 12).join(", ")}{shortList.length > 12 ? ` and ${shortList.length - 12} more` : ""}.</p>}
       </div>
       {parts.length > 0 && <FeasibilityPies parts={parts} />}
       <div className="max-h-[70vh] overflow-auto">
         <table data-feasibility-simple className="w-full border-collapse">
-          <thead className="sticky top-0 z-10"><tr>{["Result", "MRP", "Vendor", "Part", "Plant / shop", "Plan D+0 to D+5", "FG stock", "Short", "Short materials", "Reason"].map((h) => <th key={h} className={th}>{h}</th>)}</tr></thead>
+          <thead className="sticky top-0 z-10"><tr>{["Result", "MRP", "Vendor", "Part", "Plant / shop", "Plan D+0 to D+5", "FG stock", "Short", "Short materials", "Reason", "What to do"].map((h) => <th key={h} className={th}>{h}</th>)}</tr></thead>
           <tbody>
-            {sorted.length === 0 && <tr><td colSpan={10} className={td}>No changed parts in D+0 to D+5.</td></tr>}
+            {sorted.length === 0 && <tr><td colSpan={11} className={td}>No changed parts in D+0 to D+5.</td></tr>}
             {sorted.map((p) => (
               <tr key={`${p.mrpCode}|${p.allocationId}`} data-result={p.result}>
                 <td className={td}><Badge tone={RESULT_TONE[p.result]}>{RESULT_LABEL[p.result]}</Badge></td>
@@ -84,6 +104,7 @@ export function SimpleFeasibility({ date, parts, mrps }: { date: string; parts: 
                 <td className={`${td} text-right ${p.shortTotal ? "font-semibold text-red-700" : ""}`}>{p.shortTotal ? fmtQty(p.shortTotal) : "-"}</td>
                 <td className={`${td} text-xs`}>{shortMaterials(p).join(", ") || "-"}</td>
                 <td className={`${td} min-w-72 text-xs`}>{simpleReason(p, date)}</td>
+                <td className={`${td} min-w-56 text-xs font-medium`}>{simpleAction(p)}</td>
               </tr>
             ))}
           </tbody>
