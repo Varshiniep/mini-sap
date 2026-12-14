@@ -117,8 +117,8 @@ export async function fgDetailRows(vendorId: string, date: string): Promise<FgDe
       materialNumber: r.material_number,
       materialName: r.material_name,
       plan: p,
-      // 3-day plan comes from today's Daily Material Requirement Plan when saved (closing + WIP + D + D+1 + D+2).
-      threeDay: matReq.get(r.allocation_id) ?? (p[0] ?? 0) + (p[1] ?? 0) + (p[2] ?? 0),
+      // 3-day plan comes from today's Daily Material Requirement Plan when saved (closing + WIP + D+1 + D+2).
+      threeDay: matReq.get(r.allocation_id) ?? (p[1] ?? 0) + (p[2] ?? 0),
       fourHour: slotBy.get(r.allocation_id) ?? (p[0] === null ? null : Math.ceil(p[0] / 6)),
       stock: stockBy.get(r.allocation_id) ?? Array(STOCK_FIELDS.length).fill(null),
       cover: c?.q ?? Array(FG_DAYS).fill(null),
@@ -130,16 +130,4 @@ export async function fgDetailRows(vendorId: string, date: string): Promise<FgDe
   });
 }
 
-/** Coverage days from the vendor's day-wise figures: whole days at or above plan, plus the share of the first short day. */
-export function coverageDays(plan: (number | null)[], cover: (number | null)[]): number | null {
-  if (cover.every((c) => c === null)) return null;
-  let days = 0;
-  for (let k = 0; k < plan.length; k++) {
-    const req = plan[k], q = cover[k];
-    if (q === null) break;
-    if (req === null || req === 0 || q >= req) { days += 1; continue; }
-    days += q / req;
-    break;
-  }
-  return Math.round(days * 100) / 100;
-}
+export { coverageDays } from "@/lib/coverage-calc";

@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { requireRole } from "@/lib/dal";
 import { businessToday } from "@/lib/scope";
+import { stockCoverageDays, wholeDays } from "@/lib/coverage-calc";
 import { coverageReportRows, REPORT_FIELDS, type CoverageReportRow } from "@/lib/coverage-report";
 import { createSubmission, explainDbError, lateness, num, submitMessage, text, type SubmitState } from "@/lib/submissions";
 
@@ -35,10 +36,10 @@ export async function submitCoverageReport(_: SubmitState, fd: FormData): Promis
   const entries: { row: CoverageReportRow; v: (number | null)[]; days: number | null }[] = [];
   for (const r of rows) {
     const v = REPORT_FIELDS.map((f) => num(fd.get(`${f.key}.${r.allocationId}`)));
-    const days = num(fd.get(`days.${r.allocationId}`));
-    if (v.includes("invalid") || days === "invalid") return fail(`${r.materialNumber}: values must be numbers of 0 or more.`);
-    if (days !== null && !Number.isInteger(days)) return fail(`${r.materialNumber}: coverage days must be a whole number of days, like 5.`);
-    if (v.every((x) => x === null) && days === null) continue;
+    if (v.includes("invalid")) return fail(`${r.materialNumber}: values must be numbers of 0 or more.`);
+    if (v.every((x) => x === null)) continue;
+    // Coverage days (D+N) are worked out from the total stock against the production plan, not typed.
+    const days = wholeDays(stockCoverageDays(v[0] as number | null, r.planAll));
     entries.push({ row: r, v: v as (number | null)[], days });
   }
   if (entries.length === 0) return fail("Enter values for at least one material.");

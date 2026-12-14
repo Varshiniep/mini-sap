@@ -38,7 +38,7 @@ export default async function Page() {
         <SubmitForm action={submitMatReqPlan} late={false} submitLabel="Submit requirement plan">
           <Note>
             Enter the closing stock of yesterday and the WIP quantity. The required quantity for each day is filled in from the production plan; change it where needed.
-            3-Day Plan = Closing Stock (Yesterday) + WIP + D + D+1 + D+2, and works itself out as you type.
+            3-Day Plan = Closing Stock (Yesterday) + WIP + D+1 + D+2, and works itself out as you type.
             Works like Excel: Enter or the arrow keys move between cells, and you can paste a block copied from Excel.
           </Note>
           <ReqTable key={version} rows={tableRows} dates={dates} />

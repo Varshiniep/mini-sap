@@ -141,18 +141,15 @@ async function fillDelayIfShown(page) {
   const nDays = await days.count();
   for (let k = 0; k < nDays; k++) await days.nth(k).fill(await days.nth(k).getAttribute("placeholder"));
   const tick = row.locator('input[type=checkbox]');
-  await row.locator('input[name^="days."]').fill("");
-  ok(!(await tick.isChecked()), "no tick while stock coverage days is empty");
-  await row.locator('input[name^="days."]').fill("5.5");
-  ok(/whole days only/.test(await row.innerText()), "coverage days must be whole days");
-  await row.locator('input[name^="days."]').fill("5");
-  ok(/covered for 5 days/.test(await row.innerText()), "shows covered for 5 days");
+  const dd = () => row.locator("[data-days]").getAttribute("data-days");
+  ok((await dd()) === "11", `supply equal to the plan for D+0..D+10 gives D+11: D+${await dd()}`);
   ok(await tick.isChecked(), `${mat}: tick appears by itself when every box is filled`);
 
   const cell = days.nth(1);
   const req = Number(await cell.getAttribute("placeholder"));
   await cell.fill(String(Math.max(0, req - 5)));
   ok(/border-red-500/.test(await cell.getAttribute("class")), "a value below the plan turns the box red");
+  ok((await dd()) === "1", `a short D+1 drops coverage to D+1 (worked out from the plan): D+${await dd()}`);
   const remark = row.locator('input[name^="remark"]');
   ok((await remark.count()) === 1 && (await remark.getAttribute("required")) !== null, "a required remark box appears for that day only");
   await remark.fill(""); // a remark saved by an earlier run is shown again
@@ -175,7 +172,7 @@ async function fillDelayIfShown(page) {
   ok(await row2.locator('input[type=checkbox]').isChecked(), "saved complete row stays ticked");
   const stamp = /\d{2} \w{3} \d{4}, \d{2}:\d{2}/;
   ok(stamp.test(await row2.locator("td").nth(-3).innerText()), "Created on is filled in");
-  ok((await row2.locator('input[name^="days."]').inputValue()) === "5", "saved coverage days shown again");
+  ok((await row2.locator("[data-days]").getAttribute("data-days")) === "1", "saved coverage days worked out again (D+1)");
   // Change one value and save: Changed on fills in.
   await row2.locator('input[name^="hmi."]').fill("101");
   m = await submit(page, "Submit FG stock details");
@@ -288,12 +285,11 @@ async function fillDelayIfShown(page) {
   await row.locator('input[name^="t1v."]').fill("");
   ok(!(await tick.isChecked()), "no tick while a box is empty");
   await row.locator('input[name^="t1v."]').fill("120");
-  await row.locator('input[name^="days."]').fill("");
-  ok(!(await tick.isChecked()), "no tick while coverage days is empty");
-  await row.locator('input[name^="days."]').fill("4.5");
-  ok(/whole days only/.test(await row.innerText()), "coverage days must be whole days");
-  await row.locator('input[name^="days."]').fill("7");
-  ok(/covered for 7 days/.test(await row.innerText()) && (await tick.isChecked()), "covered for 7 days, row ticks itself");
+  const shown = await row.locator("[data-days]").getAttribute("data-days");
+  ok(shown !== "" && (await tick.isChecked()), `coverage days worked out from total stock vs plan (D+${shown}), row ticks itself`);
+  await row.locator('input[name^="total."]').fill("0");
+  ok((await row.locator("[data-days]").getAttribute("data-days")) === "0", "no stock gives D+0");
+  await row.locator('input[name^="total."]').fill("850");
   if (await page.locator("#delayReason").isVisible()) await page.fill("#delayReason", "Stock count took longer today");
   const m = await submit(page, "Submit coverage report");
   ok(/FG stock coverage report submitted/.test(m), `report saved: "${m}"`);
@@ -303,7 +299,7 @@ async function fillDelayIfShown(page) {
   const n = await cells.count();
   const upd = await cells.nth(n - 2).innerText();
   ok(/\d{2} \w{3} \d{4}/.test(upd) && /\d{2}:\d{2}:\d{2}/.test(upd), `Updated on fills in: "${upd.replace(/\n/g, " ")}"`);
-  ok((await row2.locator('input[name^="t1v."]').inputValue()) === "120" && (await row2.locator('input[name^="days."]').inputValue()) === "7" && (await row2.locator("input[type=checkbox]").isChecked()), "saved values shown again, still ticked");
+  ok((await row2.locator('input[name^="t1v."]').inputValue()) === "120" && (await row2.locator("[data-days]").getAttribute("data-days")) === shown && (await row2.locator("input[type=checkbox]").isChecked()), "saved values shown again, still ticked");
   await ctx.close();
 }
 
@@ -361,7 +357,7 @@ if (process.env.LATE_CHECKLIST_VENDOR) {
   });
   const got = [await r1.locator('input[name^="d0."]').inputValue(), await r1.locator('input[name^="d2."]').inputValue(), await r2.locator('input[name^="d1."]').inputValue()];
   ok(got.join(",") === "10,30,2", `paste from Excel fills the block (${got})`);
-  ok((await r1.locator("[data-three]").innerText()) === "210", `3-day plan = closing + WIP + D + D+1 + D+2 = ${await r1.locator("[data-three]").innerText()}`);
+  ok((await r1.locator("[data-three]").innerText()) === "200", `3-day plan = closing + WIP + D+1 + D+2 = ${await r1.locator("[data-three]").innerText()}`);
   ok(await r1.locator("input[type=checkbox]").isChecked(), "row ticks when closing, WIP and D to D+2 are filled");
   const mat = await r1.getAttribute("data-material");
   const m = await submit(page, "Submit requirement plan");
@@ -372,7 +368,7 @@ if (process.env.LATE_CHECKLIST_VENDOR) {
 
   await page.goto(`${BASE}/vendor/fg-stock`);
   const fgRow = page.locator(`tbody tr[data-material="${mat}"]`).first();
-  ok((await fgRow.locator("td").nth(6).innerText()).replace(/,/g, "") === "210", "FG Stock Details 3-day plan comes from the requirement plan");
+  ok((await fgRow.locator("td").nth(6).innerText()).replace(/,/g, "") === "200", "FG Stock Details 3-day plan comes from the requirement plan");
   await page.waitForLoadState("networkidle");
   const hmi = page.locator('tbody tr[data-material] input[name^="hmi."]');
   await hmi.nth(0).focus();

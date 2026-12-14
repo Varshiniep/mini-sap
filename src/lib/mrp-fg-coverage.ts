@@ -24,6 +24,7 @@ export type VendorCoverageRow = {
   remarks: string;                // location, e.g. "OS - Bengaluru"
   partCount: number;
   kdCount: number;
+  plantCodes: string;             // plants the vendor supplies, e.g. "P1, P2"
 };
 
 const n = (v: unknown) => (v === null || v === undefined ? null : Number(v));
@@ -84,9 +85,11 @@ export async function vendorCoverageStatus(vendorIds: string[], date: string): P
       FROM vendor_ops.vendor_submission s
       WHERE s.vendor_id = ANY(${vendorIds}::uuid[]) AND s.module_code = 'KD_STOCK' AND s.reporting_date <= ${date}::date AND s.status IN ('SUBMITTED','VALIDATED')
       ORDER BY s.vendor_id, s.reporting_date DESC, s.version_no DESC`,
-    prisma.$queryRaw<{ vendor_id: string; parts: bigint; kd: bigint }[]>`
-      SELECT a.vendor_id, count(*) AS parts, count(*) FILTER (WHERE m.material_type = 'KD') AS kd
+    prisma.$queryRaw<{ vendor_id: string; parts: bigint; kd: bigint; plants: string | null }[]>`
+      SELECT a.vendor_id, count(*) AS parts, count(*) FILTER (WHERE m.material_type = 'KD') AS kd,
+             string_agg(DISTINCT p.plant_code, ', ') AS plants
       FROM core.vendor_material_allocation a JOIN core.material m ON m.material_id = a.material_id
+      LEFT JOIN core.shop sh ON sh.shop_id = a.shop_id LEFT JOIN core.plant p ON p.plant_id = sh.plant_id
       WHERE a.vendor_id = ANY(${vendorIds}::uuid[]) AND a.status = 'ACTIVE'
         AND ${date}::date BETWEEN a.effective_from AND COALESCE(a.effective_to, 'infinity'::date)
       GROUP BY 1`,
@@ -117,6 +120,7 @@ export async function vendorCoverageStatus(vendorIds: string[], date: string): P
       remarks: locationRemark(v.vicinity, v.town),
       partCount: Number(c?.parts ?? 0),
       kdCount: Number(c?.kd ?? 0),
+      plantCodes: c?.plants ?? "—",
     };
   });
 }
@@ -165,7 +169,7 @@ export async function vendorCoverageDetail(vendorIds: string | string[], date: s
             WHERE l.allocation_id = a.allocation_id AND l.requirement_date >= ${date}::date
             ORDER BY l.requirement_date LIMIT 5) d) pl ON TRUE
     LEFT JOIN LATERAL (
-      SELECT x.three_day_plan_qty AS q FROM vendor_ops.material_requirement_plan_line x JOIN vendor_ops.vendor_submission s ON s.submission_id = x.submission_id
+      SELECT (COALESCE(x.closing_stock_qty, 0) + COALESCE(x.wip_qty, 0) + COALESCE(x.required_qty[2], 0) + COALESCE(x.required_qty[3], 0)) AS q FROM vendor_ops.material_requirement_plan_line x JOIN vendor_ops.vendor_submission s ON s.submission_id = x.submission_id
       WHERE x.allocation_id = a.allocation_id AND s.reporting_date = ${date}::date AND s.status IN ('SUBMITTED','VALIDATED')
       ORDER BY s.version_no DESC LIMIT 1) mr ON TRUE
     WHERE a.vendor_id = ANY(${ids}::uuid[]) AND a.status = 'ACTIVE'
@@ -179,7 +183,7 @@ export async function vendorCoverageDetail(vendorIds: string | string[], date: s
       category: vendorCategory({ vendor_category: r.vendor_category, country: r.country }),
       materialNumber: r.material_number, materialName: r.material_name, plantCode: r.plant_code, shopName: r.shop_name,
       total: n(r.total), subpart: n(r.subpart), t1v: n(r.t1v),
-      threeDay: n(r.mrp3) ?? (p[0] ?? 0) + (p[1] ?? 0) + (p[2] ?? 0),
+      threeDay: n(r.mrp3) ?? (p[1] ?? 0) + (p[2] ?? 0),
       plan: p.slice(1),
       days: n(r.rep_days) ?? n(r.det_days),
       updatedAt: r.at,

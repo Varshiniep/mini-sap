@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { requireRole } from "@/lib/dal";
 import { prisma } from "@/lib/db";
 import { businessToday } from "@/lib/scope";
+import { wholeDays } from "@/lib/coverage-calc";
 import { fgDetailRows, coverageDays, FG_DAYS, STOCK_FIELDS, type FgDetailRow } from "@/lib/fg-details";
 import { createSubmissionGroup, explainDbError, lateness, num, text, type SubmitState, type Tx } from "@/lib/submissions";
 
@@ -55,9 +56,9 @@ export async function submitFgStockDetails(_: SubmitState, fd: FormData): Promis
     if ([...stock, ...cover].includes("invalid")) return fail(`${r.materialNumber}: quantities must be numbers of 0 or more.`);
     const s = stock as (number | null)[], c = cover as (number | null)[];
     const remarks = Array.from({ length: FG_DAYS }, (_, k) => text(fd.get(`remark${k}.${id}`), 500));
-    const days = num(fd.get(`days.${id}`));
-    if (days === "invalid" || (days !== null && !Number.isInteger(days))) return fail(`${r.materialNumber}: stock coverage days must be a whole number of days, like 5.`);
-    if (s.every((v) => v === null) && c.every((v) => v === null) && days === null) continue;
+    // Coverage days are worked out from the supply per day against the production plan, not typed.
+    const days = wholeDays(coverageDays(r.plan, c));
+    if (s.every((v) => v === null) && c.every((v) => v === null)) continue;
     for (let k = 0; k < FG_DAYS; k++) {
       const req = r.plan[k], q = c[k];
       if (req !== null && q !== null && q < req && !remarks[k]) {
@@ -117,7 +118,7 @@ export async function submitFgStockDetails(_: SubmitState, fd: FormData): Promis
                 (submission_id, vendor_id, allocation_id, plan_line_id, d_plus_2_coverage_qty, d_plus_3_coverage_qty,
                  vendor_reported_coverage_days, vendor_reported_coverage_hours, remarks)
               VALUES (${sid}::uuid, ${vendorId}::uuid, ${e.row.allocationId}::uuid, ${e.row.planLineId}::uuid,
-                      ${e.cover[2]}, ${e.cover[3]}, ${e.days ?? (coverageDays(e.row.plan, e.cover) === null ? null : Math.floor(coverageDays(e.row.plan, e.cover)!))}, NULL, NULL)`;
+                      ${e.cover[2]}, ${e.cover[3]}, ${e.days}, NULL, NULL)`;
             for (let k = 0; k < FG_DAYS; k++) {
               if (e.cover[k] === null) continue;
               await tx.$executeRaw`

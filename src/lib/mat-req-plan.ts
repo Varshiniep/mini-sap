@@ -19,9 +19,9 @@ export type MatReqRow = {
 
 const n = (v: unknown) => (v === null || v === undefined ? null : Number(v));
 
-/** 3-day plan = closing stock of yesterday + WIP + D+0 + D+1 + D+2 required qty. */
+/** 3-day plan = closing stock of yesterday + WIP + D+1 + D+2 required qty. */
 export function threeDayPlan(closing: number | null, wip: number | null, req: (number | null)[]) {
-  return (closing ?? 0) + (wip ?? 0) + (req[0] ?? 0) + (req[1] ?? 0) + (req[2] ?? 0);
+  return (closing ?? 0) + (wip ?? 0) + (req[1] ?? 0) + (req[2] ?? 0);
 }
 
 /** One line per allocated material, with the plan requirement and the vendor's latest values for the day. */
@@ -73,7 +73,7 @@ export async function matReqRows(vendorId: string, date: string): Promise<MatReq
 /** Today's saved 3-day plan per allocation (from the Daily Material Requirement Plan), if the vendor has saved one. */
 export async function savedThreeDayPlans(vendorId: string, date: string): Promise<Map<string, number>> {
   const rows = await prisma.$queryRaw<{ allocation_id: string; q: unknown }[]>`
-    SELECT DISTINCT ON (x.allocation_id) x.allocation_id, x.three_day_plan_qty AS q
+    SELECT DISTINCT ON (x.allocation_id) x.allocation_id, (COALESCE(x.closing_stock_qty, 0) + COALESCE(x.wip_qty, 0) + COALESCE(x.required_qty[2], 0) + COALESCE(x.required_qty[3], 0)) AS q
     FROM vendor_ops.material_requirement_plan_line x
     JOIN vendor_ops.vendor_submission s ON s.submission_id = x.submission_id
     WHERE s.vendor_id = ${vendorId}::uuid AND s.reporting_date = ${date}::date AND s.status IN ('SUBMITTED','VALIDATED')

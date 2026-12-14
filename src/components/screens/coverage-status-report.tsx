@@ -8,7 +8,7 @@ const td = "border border-slate-300 px-2 py-1.5 text-sm text-slate-800";
 const cellColour = (c: string | null) => (c ? HEAT_BG[c] : "bg-slate-50 text-slate-500");
 
 /** Norm criteria box (LP minimum D+2, KD 35-45 days). */
-export function CoverageCriteria({ note = "FG coverage is the lowest coverage the vendor entered across their parts (D+N). The number of parts already at D+1 or below is shown beside it." }: { note?: string }) {
+export function CoverageCriteria({ note = "FG coverage (D+N) is worked out from the vendor's stock and supply against the production plan; each vendor shows the lowest across all its parts, and the overall figure is the lowest across all vendors. The number of parts already at D+1 or below is shown beside it." }: { note?: string }) {
   return (
     <div data-criteria className="grid gap-3 rounded-lg border border-slate-200 bg-white p-3 text-xs text-slate-700 md:grid-cols-2">
       <div>
@@ -39,9 +39,19 @@ export function CoverageCriteria({ note = "FG coverage is the lowest coverage th
 export function CoverageStatusReport({ rows, date, linkBase }: { rows: VendorCoverageRow[]; date: string; linkBase: string }) {
   const totalParts = rows.reduce((a, r) => a + r.partCount, 0);
   const updated = rows.filter((r) => r.updated).length;
+  const fgAll = rows.filter((r) => r.fgDays !== null);
+  const lowest = fgAll.length ? Math.min(...fgAll.map((r) => r.fgDays!)) : null;
+  const lowestBy = lowest === null ? [] : fgAll.filter((r) => r.fgDays === lowest);
+  const kdAll = rows.filter((r) => r.hasKd && r.kdDays !== null);
+  const kdLowest = kdAll.length ? Math.min(...kdAll.map((r) => r.kdDays!)) : null;
   return (
     <div className="space-y-4">
       <CoverageCriteria />
+      <div className={`rounded-lg border px-4 py-3 text-sm ${lowest === null ? "border-slate-200 bg-white" : cellColour(lpColour(lowest))}`} data-lowest-fg={lowest ?? ""}>
+        <span className="font-semibold">Overall FG coverage (lowest across all vendors and parts): {lowest === null ? "Not reported" : `D+${lowest}`}</span>
+        {lowestBy.length > 0 && <span className="ml-2 text-xs">· {lowestBy.length} vendor{lowestBy.length > 1 ? "s" : ""} at D+{lowest}: {lowestBy.slice(0, 6).map((r) => r.vendorName).join(", ")}{lowestBy.length > 6 ? " …" : ""}</span>}
+        {kdLowest !== null && <span className="ml-2 text-xs">· Lowest KD coverage: {kdLowest} days</span>}
+      </div>
       <Card title={`Vendor stock coverage status on ${fmtDate(date)}`} actions={<span className="text-xs text-slate-500">{updated} of {rows.length} vendors updated</span>}>
         <div className="overflow-x-auto">
           <table data-coverage-status className="w-full border-collapse">
@@ -51,6 +61,7 @@ export function CoverageStatusReport({ rows, date, linkBase }: { rows: VendorCov
                 <th className={th}>S.No</th>
                 <th className={th}>Supplier Code</th>
                 <th className={th}>Vendor Name</th>
+                <th className={th}>Plant</th>
                 <th className={th}>Updated</th>
                 <th className={th}>Last Updated</th>
                 <th className={th}>FG Cov Days (D+N)</th>
@@ -60,7 +71,7 @@ export function CoverageStatusReport({ rows, date, linkBase }: { rows: VendorCov
               </tr>
             </thead>
             <tbody>
-              {rows.length === 0 && <tr><td className={td} colSpan={10}>No vendors.</td></tr>}
+              {rows.length === 0 && <tr><td className={td} colSpan={11}>No vendors.</td></tr>}
               {rows.map((r, i) => {
                 const fg = r.fgDays === null ? null : lpColour(r.fgDays);
                 const kd = r.kdDays === null ? null : kdColour(r.kdDays);
@@ -70,6 +81,7 @@ export function CoverageStatusReport({ rows, date, linkBase }: { rows: VendorCov
                     <td className={td}>{i + 1}</td>
                     <td className={td}>{r.supplierCode ?? r.vendorCode}</td>
                     <td className={td}><Link className="text-brand-700 hover:underline" href={linkBase + qs({ date }, { vendor: r.vendorCode })}>{r.vendorName}</Link></td>
+                    <td className={td} data-plant>{r.plantCodes}</td>
                     <td className={`${td} text-center`} data-updated={r.updated ? "yes" : "no"}>{r.updated ? <span className="font-bold text-emerald-600">✓</span> : <span className="text-red-600">✗</span>}</td>
                     <td className={td}>{r.lastUpdated ? fmtDateTime(r.lastUpdated) : "—"}</td>
                     <td className={`${td} ${cellColour(fg)}`} data-fg={fg ?? "NONE"}>
@@ -87,7 +99,7 @@ export function CoverageStatusReport({ rows, date, linkBase }: { rows: VendorCov
             </tbody>
             <tfoot>
               <tr>
-                <td className={`${td} font-semibold`} colSpan={9}>Total part count</td>
+                <td className={`${td} font-semibold`} colSpan={10}>Total part count</td>
                 <td className={`${td} text-right font-semibold`} data-total-parts>{totalParts}</td>
               </tr>
             </tfoot>
