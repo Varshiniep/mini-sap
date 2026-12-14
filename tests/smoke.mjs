@@ -165,7 +165,7 @@ for (const [id, paths] of Object.entries(ACCOUNTS)) {
   ok(await page.locator("[data-l2-monitor] th").count() === 21, "L2 monitoring shows every vendor field");
   await page.goto(`${BASE}/mrp/kd-monitoring`);
   const kdOpts = await page.locator("[data-kd-vendors] option").count();
-  ok(kdOpts > 1 && kdOpts - 1 < assigned, `KD vendor list holds only KD vendors (${kdOpts - 1})`);
+  ok(kdOpts > 1 && kdOpts - 1 <= assigned, `KD vendor list holds only vendors with KD parts (${kdOpts - 1})`);
   ok(await page.locator("[data-kd-monitor] tbody tr").count() > 0, "KD monitoring lists sub-part lines");
   ok(await page.locator("[data-band=GREY]").count() === 0, "KD monitoring uses no grey");
   await page.goto(`${BASE}/mrp/checklist?date=2026-12-11`);

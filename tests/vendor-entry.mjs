@@ -38,10 +38,10 @@ async function submit(page, label) {
 
 // --- KD Part Stock Availability: only for vendors that supply KD parts, weekly (Monday).
 {
-  const { ctx, page } = await session("V001");   // LP-only vendor
-  ok(!(await page.locator('aside a[href="/vendor/kd-stock"]').count()), "LP-only vendor has no KD menu entry");
+  const { ctx, page } = await session("V001");   // mostly LP parts, a few KD parts
+  ok((await page.locator('aside a[href="/vendor/kd-stock"]').count()) === 1, "vendor with LP and KD parts sees the KD menu entry");
   await page.goto(`${BASE}/vendor/kd-stock`);
-  ok(/do not supply any KD parts/.test(await page.locator("main").innerText()) && !(await page.locator("table").count()), "LP-only vendor: nothing to update");
+  ok(!/do not supply any KD parts/.test(await page.locator("main").innerText()) && (await page.locator("table").count()) > 0, "vendor with LP and KD parts: KD parts to update");
   await ctx.close();
 }
 {
@@ -264,7 +264,7 @@ async function fillDelayIfShown(page) {
   await page.waitForURL(/\/vendor\/history/);
   ok(/Alerts & Submission History/.test(await page.locator('aside a[class*="bg-white/15"]').innerText()), "the combined menu item stays highlighted on Submission History");
   const menu = (await page.locator("aside nav a").allInnerTexts()).map((t) => t.trim());
-  ok(menu.join("|") === "Dashboard|Production Plan|FG Stock Details|FG Stock Coverage Report|L2 Sub-Part Stock Availability|Daily Material Requirement Plan|Daily Checklist|Alerts & Submission History|My Profile", `vendor menu in the final order: ${menu.join(" > ")}`);
+  ok(menu.join("|") === "Dashboard|Production Plan|FG Stock Details|FG Stock Coverage Report|L2 Sub-Part Stock Availability|KD Part Stock Availability (Weekly)|Daily Material Requirement Plan|Daily Checklist|Alerts & Submission History|My Profile", `vendor menu in the final order: ${menu.join(" > ")}`);
   await ctx.close();
 }
 
@@ -361,7 +361,7 @@ if (process.env.LATE_CHECKLIST_VENDOR) {
   });
   const got = [await r1.locator('input[name^="d0."]').inputValue(), await r1.locator('input[name^="d2."]').inputValue(), await r2.locator('input[name^="d1."]').inputValue()];
   ok(got.join(",") === "10,30,2", `paste from Excel fills the block (${got})`);
-  ok((await r1.locator("[data-three]").innerText()) === "200", `3-day plan = closing + WIP + D+1 + D+2 = ${await r1.locator("[data-three]").innerText()}`);
+  ok((await r1.locator("[data-three]").innerText()) === "210", `3-day plan = closing + WIP + D + D+1 + D+2 = ${await r1.locator("[data-three]").innerText()}`);
   ok(await r1.locator("input[type=checkbox]").isChecked(), "row ticks when closing, WIP and D to D+2 are filled");
   const mat = await r1.getAttribute("data-material");
   const m = await submit(page, "Submit requirement plan");
@@ -372,7 +372,7 @@ if (process.env.LATE_CHECKLIST_VENDOR) {
 
   await page.goto(`${BASE}/vendor/fg-stock`);
   const fgRow = page.locator(`tbody tr[data-material="${mat}"]`).first();
-  ok((await fgRow.locator("td").nth(6).innerText()).replace(/,/g, "") === "200", "FG Stock Details 3-day plan comes from the requirement plan");
+  ok((await fgRow.locator("td").nth(6).innerText()).replace(/,/g, "") === "210", "FG Stock Details 3-day plan comes from the requirement plan");
   await page.waitForLoadState("networkidle");
   const hmi = page.locator('tbody tr[data-material] input[name^="hmi."]');
   await hmi.nth(0).focus();
@@ -386,17 +386,17 @@ if (process.env.LATE_CHECKLIST_VENDOR) {
 
 // --- Vendor dashboard: parts with LP/KD, pending updates today, unread notifications, alerts after 10:00,
 //     plan revision notice only when the MRP has an open stock-shortage follow-up (SHORTAGE_VENDOR).
-for (const [id, lpN, kdN] of [["V001", 12, 0], ["V026", 0, 20]]) {
+for (const [id, lpN, kdN] of [["V001", 12, 3], ["V026", 4, 20]]) {
   const { ctx, page } = await session(id);
   await page.goto(`${BASE}/vendor`);
   const main = await page.locator("main").innerText();
   ok(/Vendor Dashboard/.test(main) && !/Assigned MRP/i.test(main), `${id}: professional title, no Assigned MRP card`);
   ok((await page.locator('[data-pie="Supplied parts"] [data-slice="LP parts"]').innerText()).includes(String(lpN)) && new RegExp(`Supplied Parts \\(LP ${lpN} / KD ${kdN}\\)`).test(main), `${id}: parts count LP ${lpN} / KD ${kdN}`);
   const types = await page.locator("table tbody tr td:last-child").allInnerTexts();
-  ok(types.length === lpN + kdN && types.every((t) => (kdN ? t === "KD" : t === "LP")), `${id}: each part marked LP or KD`);
+  ok(types.length === lpN + kdN && types.filter((t) => t === "LP").length === lpN && types.filter((t) => t === "KD").length === kdN, `${id}: each part marked LP or KD (a mix of both)`);
   ok(/Updates Due – Today/.test(main) && /Unread Notifications/.test(main), `${id}: pending updates and unread notifications shown`);
   const work = await page.locator("[data-work]").evaluateAll((e) => e.map((x) => x.getAttribute("data-work")));
-  ok(id === "V001" ? work.includes("CHECKLIST") && !work.includes("KD_STOCK") : !work.includes("FG_STOCK"), `${id}: work list fits the parts, every day (${work.join(", ")})`);
+  ok(work.includes("CHECKLIST") && work.includes("FG_STOCK"), `${id}: work list fits the parts, every day (${work.join(", ")})`);
   const overdue = await page.locator("[data-work] >> text=Overdue").count();
   const after10 = Number(new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Kolkata", hour: "2-digit", hourCycle: "h23" }).format(new Date())) >= 10;
   ok((await page.locator("[data-alerts]").count()) === (after10 && overdue > 0 ? 1 : 0), `${id}: alerts only after 10:00 when something is pending (${overdue} overdue)`);

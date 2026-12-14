@@ -169,7 +169,7 @@ export async function vendorCoverageDetail(vendorIds: string | string[], date: s
             WHERE l.allocation_id = a.allocation_id AND l.requirement_date >= ${date}::date
             ORDER BY l.requirement_date LIMIT 5) d) pl ON TRUE
     LEFT JOIN LATERAL (
-      SELECT (COALESCE(x.closing_stock_qty, 0) + COALESCE(x.wip_qty, 0) + COALESCE(x.required_qty[2], 0) + COALESCE(x.required_qty[3], 0)) AS q FROM vendor_ops.material_requirement_plan_line x JOIN vendor_ops.vendor_submission s ON s.submission_id = x.submission_id
+      SELECT (COALESCE(x.closing_stock_qty, 0) + COALESCE(x.wip_qty, 0) + COALESCE(x.required_qty[1], 0) + COALESCE(x.required_qty[2], 0) + COALESCE(x.required_qty[3], 0)) AS q FROM vendor_ops.material_requirement_plan_line x JOIN vendor_ops.vendor_submission s ON s.submission_id = x.submission_id
       WHERE x.allocation_id = a.allocation_id AND s.reporting_date = ${date}::date AND s.status IN ('SUBMITTED','VALIDATED')
       ORDER BY s.version_no DESC LIMIT 1) mr ON TRUE
     WHERE a.vendor_id = ANY(${ids}::uuid[]) AND a.status = 'ACTIVE'
@@ -183,7 +183,7 @@ export async function vendorCoverageDetail(vendorIds: string | string[], date: s
       category: vendorCategory({ vendor_category: r.vendor_category, country: r.country }),
       materialNumber: r.material_number, materialName: r.material_name, plantCode: r.plant_code, shopName: r.shop_name,
       total: n(r.total), subpart: n(r.subpart), t1v: n(r.t1v),
-      threeDay: n(r.mrp3) ?? (p[1] ?? 0) + (p[2] ?? 0),
+      threeDay: n(r.mrp3) ?? (p[0] ?? 0) + (p[1] ?? 0) + (p[2] ?? 0),
       plan: p.slice(1),
       days: n(r.rep_days) ?? n(r.det_days),
       updatedAt: r.at,

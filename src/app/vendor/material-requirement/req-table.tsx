@@ -38,7 +38,7 @@ export function ReqTable({ rows, dates }: { rows: ReqTableRow[]; dates: string[]
             <th className={`${th} bg-amber-50`}>Closing Stock (Yesterday)</th>
             <th className={`${th} bg-amber-50`}>WIP Qty</th>
             {dates.map((d, k) => <th key={d} className={th} title={`Required qty D+${k}`}>{k === 0 ? "D" : `D+${k}`}<div className="text-[10px] font-normal normal-case">{d}</div></th>)}
-            <th className={`${th} bg-brand-50`} title="Closing stock (yesterday) + WIP + D+1 + D+2">3-Day Plan</th>
+            <th className={`${th} bg-brand-50`} title="Closing stock (yesterday) + WIP + D + D+1 + D+2">3-Day Plan</th>
             <th className={th}>Updated On</th>
             <th className={th} title="Ticks automatically when closing stock, WIP and D to D+2 are filled">✓</th>
           </tr>
@@ -55,7 +55,7 @@ function ReqRow({ r, sno, days }: { r: ReqTableRow; sno: number; days: number })
   const [wip, setWip] = useState(str(r.wip));
   const [req, setReq] = useState(Array.from({ length: days }, (_, k) => str(r.required[k] ?? null)));
   const bad = [closing, wip, ...req].some((s) => Number.isNaN(parse(s)));
-  const three = val(closing) + val(wip) + val(req[1]) + val(req[2]);
+  const three = val(closing) + val(wip) + val(req[0]) + val(req[1]) + val(req[2]);
   const complete = !bad && [closing, wip, req[0], req[1], req[2]].every((s) => parse(s) !== null);
   return (
     <tr data-material={r.materialNumber} className={complete ? "bg-emerald-50/40" : undefined}>

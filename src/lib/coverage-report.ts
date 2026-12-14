@@ -18,7 +18,7 @@ export type CoverageReportRow = {
   department: string;
   values: (number | null)[];   // today's latest total / sub-part / T1 vendor stock
   coverageDays: number | null; // today's latest, whole days
-  threeDay: number;            // 3-day plan (Daily Material Requirement Plan when saved, else plan D+1 + D+2)
+  threeDay: number;            // 3-day plan (Daily Material Requirement Plan when saved, else plan D + D+1 + D+2)
   plan: (number | null)[];     // plan requirement D+1..D+4
   planAll: (number | null)[];  // plan requirement D+0..D+14, for the coverage days
   savedAt: string | null;      // last save of this material (any day), ISO
@@ -97,7 +97,7 @@ export async function coverageReportRows(vendorId: string, date: string): Promis
       department: r.shop_name,
       values: l ? [n(l.total), n(l.subt1), n(l.t1v)] : [null, null, null],
       coverageDays: l?.days ?? null,
-      threeDay: matReq.get(r.allocation_id) ?? ((p[1] ?? 0) + (p[2] ?? 0)),
+      threeDay: matReq.get(r.allocation_id) ?? ((p[0] ?? 0) + (p[1] ?? 0) + (p[2] ?? 0)),
       plan: p.slice(1, 5),
       planAll: p,
       savedAt: savedBy.get(r.allocation_id) ?? null,

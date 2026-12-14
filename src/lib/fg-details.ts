@@ -117,8 +117,8 @@ export async function fgDetailRows(vendorId: string, date: string): Promise<FgDe
       materialNumber: r.material_number,
       materialName: r.material_name,
       plan: p,
-      // 3-day plan comes from today's Daily Material Requirement Plan when saved (closing + WIP + D+1 + D+2).
-      threeDay: matReq.get(r.allocation_id) ?? (p[1] ?? 0) + (p[2] ?? 0),
+      // 3-day plan comes from today's Daily Material Requirement Plan when saved (closing + WIP + D + D+1 + D+2), else plan D + D+1 + D+2.
+      threeDay: matReq.get(r.allocation_id) ?? (p[0] ?? 0) + (p[1] ?? 0) + (p[2] ?? 0),
       fourHour: slotBy.get(r.allocation_id) ?? (p[0] === null ? null : Math.ceil(p[0] / 6)),
       stock: stockBy.get(r.allocation_id) ?? Array(STOCK_FIELDS.length).fill(null),
       cover: c?.q ?? Array(FG_DAYS).fill(null),

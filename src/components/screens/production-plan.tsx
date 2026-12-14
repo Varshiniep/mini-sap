@@ -22,6 +22,7 @@ type PlanRow = {
   material_name: string;
   dq: (Prisma.Decimal | null)[];
   fh: Prisma.Decimal | null;
+  mr3: Prisma.Decimal | null;
 };
 
 type DiffRow = {
@@ -67,8 +68,9 @@ const td = "px-3 py-2 whitespace-nowrap";
  * Shows the ACTIVE version of each monthly plan: the 3-month rolling plan by
  * default, or one month picked from the Period dropdown. Each row is one
  * requirement date; D+0..D+9 are the same part's requirement on that date and
- * the nine calendar days after it, and the three-day plan is D+0 + D+1 + D+2
- * (same rule as reporting.fact_plan_requirement).
+ * the nine calendar days after it. The three-day plan is the vendor's saved
+ * Daily Material Requirement Plan for that day (closing + WIP + D + D+1 + D+2),
+ * else D+0 + D+1 + D+2, the same value the stock pages and MRP/Chief portals show.
  */
 export async function ProductionPlanScreen({ session, params, basePath }: { session: SessionPayload; params: Params; basePath: string }) {
   const vendorIds = await visibleVendorIds(session);
@@ -88,7 +90,8 @@ export async function ProductionPlanScreen({ session, params, basePath }: { sess
     ...planMonths.slice().reverse().map((m) => ({ value: m, label: monthLabel(m) })),
   ];
   const month = params.month && planMonths.includes(params.month) ? params.month : ROLLING;
-  const from = month === ROLLING ? thisMonth + "-01" : month + "-01";
+  // The rolling view starts today, so its first rows are the ones the stock pages check against.
+  const from = month === ROLLING ? today : month + "-01";
   const to = month === ROLLING ? monthEnd(addMonths(thisMonth, 2)) : monthEnd(month);
   const page = Math.max(1, Number(params.page) || 1);
 
@@ -129,7 +132,15 @@ export async function ProductionPlanScreen({ session, params, basePath }: { sess
             FROM planning.slot_demand sd
             JOIN planning.production_plan_version v3 ON v3.plan_version_id = sd.plan_version_id AND v3.status = 'ACTIVE'
             WHERE sd.allocation_id = x.allocation_id AND sd.demand_date = x.requirement_date
-            HAVING count(*) > 0) AS fh
+            HAVING count(*) > 0) AS fh,
+           -- 3-day plan the vendor saved for that day in the Daily Material Requirement Plan
+           -- (closing stock + WIP + D + D+1 + D+2), the same value the stock pages and MRP/Chief portals use
+           (SELECT COALESCE(ml.closing_stock_qty, 0) + COALESCE(ml.wip_qty, 0) + COALESCE(ml.required_qty[1], 0)
+                   + COALESCE(ml.required_qty[2], 0) + COALESCE(ml.required_qty[3], 0)
+            FROM vendor_ops.material_requirement_plan_line ml
+            JOIN vendor_ops.vendor_submission ms ON ms.submission_id = ml.submission_id
+            WHERE ml.allocation_id = x.allocation_id AND ms.reporting_date = x.requirement_date AND ms.status IN ('SUBMITTED','VALIDATED')
+            ORDER BY ms.version_no DESC LIMIT 1) AS mr3
     FROM (
       SELECT pl.plan_line_id, pl.allocation_id, pl.requirement_date, v.vendor_code, v.vendor_name,
              p.plant_code, s.shop_code, s.shop_name, m.material_number, m.material_name
@@ -153,7 +164,7 @@ export async function ProductionPlanScreen({ session, params, basePath }: { sess
         <MonthSelect basePath={basePath} value={month} options={options} />
         {!isVendor && (
           <span className="text-xs text-slate-500">
-            Three-day plan = D+0 + D+1 + D+2. 4-hour plan = quantity to supply in each 4-hour slot of the required date (from 12 AM).
+            Three-day plan = closing stock + WIP + D + D+1 + D+2 from the vendor&apos;s Daily Material Requirement Plan (plan D + D+1 + D+2 until it is saved). 4-hour plan = quantity to supply in each 4-hour slot of the required date (from 12 AM).
             D+n is the requirement n days after the required date (HMI produces every day).
           </span>
         )}
@@ -180,7 +191,7 @@ export async function ProductionPlanScreen({ session, params, basePath }: { sess
               <tr><td colSpan={10 + PLAN_DAYS} className="px-3 py-6 text-center text-slate-500">No plan lines for this period.</td></tr>
             )}
             {rows.map((r, i) => {
-              const three = [0, 1, 2].reduce((sum, k) => sum + Number(r.dq[k] ?? 0), 0);
+              const three = r.mr3 !== null ? Number(r.mr3) : [0, 1, 2].reduce((sum, k) => sum + Number(r.dq[k] ?? 0), 0);
               const fh = fourHourPlan(r);
               return (
                 <tr key={r.plan_line_id} className="border-t border-slate-100 hover:bg-slate-50">
