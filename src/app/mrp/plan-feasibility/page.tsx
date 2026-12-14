@@ -23,7 +23,10 @@ export default async function Page({ searchParams }: PageProps<"/mrp/plan-feasib
   const s = await requireRole("MRP");
   const sp = (await searchParams) as Record<string, string | undefined>;
   const date = businessToday();
-  const [opts, plants, sc] = await Promise.all([feasibilityScenarios(s.userId), plantCodes(), resolveScenario(sp.plan)]);
+  const [opts, plants] = await Promise.all([feasibilityScenarios(s.userId), plantCodes()]);
+  // Opens on the latest plan change (the one to check); "Current plan" is still in the list.
+  const latestChange = opts.changes.find((c) => c.status !== "CLOSED");
+  const sc = await resolveScenario(sp.plan ?? (latestChange ? `change:${latestChange.change_code}` : undefined));
   const planKey = sc.kind === "change" ? `change:${sc.changeCode}` : sc.kind === "version" ? `version:${sc.revVersionId}` : sc.kind === "check" ? `check:${sc.checkId}` : "";
   const vendorIds = s.mrpId ? await assignedVendorIds(s.mrpId, date) : [];
   const all = await checkFeasibility(vendorIds, date, sc);
