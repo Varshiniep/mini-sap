@@ -47,7 +47,7 @@ export default async function Page() {
       {rows.length === 0 ? <Note>No FG materials are allocated to you.</Note> : (
         <SubmitForm action={submitFgStockDetails} late={isLate} dueLabel={dueLabel} submitLabel="Submit FG stock details">
           <Note>
-            Enter your stock and the quantity you can supply for each day from D+0 to D+{FG_DAYS - 1}. The small grey figure under each box is the plan requirement. Stock coverage days (D+N) work themselves out from your supply against the production plan.
+            Enter your stock, your stock coverage in whole days, and the quantity you can cover for each day from D+0 to D+{FG_DAYS - 1}. The small grey figure under each box is the plan requirement.
             If you enter less than the requirement, the box turns red and a remark is needed for that day before you can submit.
             Created on and Changed on fill in by themselves when you save. The tick at the end of a row appears by itself when every box in the row is filled. Leave a whole row blank to skip it.
           </Note>

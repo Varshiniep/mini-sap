@@ -2,7 +2,6 @@
 
 import { useState } from "react";
 import { ExcelGrid } from "@/components/excel-grid";
-import { coverageDays } from "@/lib/coverage-calc";
 
 export type FgTableRow = {
   allocationId: string;
@@ -80,10 +79,9 @@ function Row({ r, sno, date, days }: { r: FgTableRow; sno: number; date: string;
   const [stock, setStock] = useState<string[]>(r.stock.map(str));
   const [cover, setCover] = useState<string[]>(r.cover.map(str));
   const [remarks, setRemarks] = useState<string[]>(r.remarks.map((x) => x ?? ""));
-  const coverNums = cover.map((s) => { const v = parse(s); return v === null || Number.isNaN(v) ? null : v; });
-  const calc = coverageDays(r.plan, coverNums);
-  const daysVal = calc === null ? null : Math.floor(calc);
-  const daysOk = daysVal !== null;
+  const [covDays, setCovDays] = useState<string>(str(r.coverDays));
+  const daysVal = parse(covDays);
+  const daysOk = daysVal !== null && Number.isInteger(daysVal);
 
   const short = cover.map((s, k) => {
     const v = parse(s), req = r.plan[k];
@@ -134,10 +132,12 @@ function Row({ r, sno, date, days }: { r: FgTableRow; sno: number; date: string;
         );
       })}
       <td className={td}>
-        <div className="text-sm font-semibold tabular-nums" data-days={daysVal ?? ""} aria-label={`Stock coverage days ${r.materialNumber}`}>
-          {daysVal === null ? "–" : `D+${daysVal}`}
+        <input name={`days.${id}`} inputMode="numeric" aria-label={`Stock coverage days ${r.materialNumber}`} value={covDays}
+          onChange={(e) => setCovDays(e.target.value)} placeholder="days"
+          className={`${input} w-16 ${covDays.trim() !== "" && !daysOk ? "border-red-500 bg-red-50" : "border-slate-300 focus:border-brand-600"}`} />
+        <div className="mt-0.5 text-[11px] text-slate-500">
+          {daysOk ? `covered for ${daysVal} day${daysVal === 1 ? "" : "s"}` : covDays.trim() !== "" ? "whole days only" : ""}
         </div>
-        <div className="mt-0.5 text-[11px] text-slate-500">{daysOk ? `covered for ${daysVal} day${daysVal === 1 ? "" : "s"} of the plan` : "from supply vs plan"}</div>
       </td>
       <td className={`${td} text-xs text-slate-500`}>{r.createdLabel ?? "–"}</td>
       <td className={`${td} text-xs text-slate-500`}>{r.changedLabel ?? "–"}</td>

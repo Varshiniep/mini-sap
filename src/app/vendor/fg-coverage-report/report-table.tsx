@@ -2,7 +2,6 @@
 
 import { useState } from "react";
 import { ExcelGrid } from "@/components/excel-grid";
-import { stockCoverageDays } from "@/lib/coverage-calc";
 
 export type ReportTableRow = {
   allocationId: string;
@@ -14,7 +13,6 @@ export type ReportTableRow = {
   coverageDays: number | null;
   threeDay: number;           // 3-day plan
   plan: (number | null)[];    // plan requirement D+1..D+4
-  planAll: (number | null)[]; // plan requirement D+0..D+14
   updatedOn: string | null;   // date of the last save
   updatedTime: string | null; // time of the last save
 };
@@ -76,10 +74,10 @@ export function ReportTable({ rows, loc }: { rows: ReportTableRow[]; loc: Locati
 function Row({ r, sno, loc }: { r: ReportTableRow; sno: number; loc: Location }) {
   const id = r.allocationId;
   const [vals, setVals] = useState<string[]>(r.values.map(str));
-  const total = parse(vals[0]);
-  const calc = total === null || Number.isNaN(total) ? null : stockCoverageDays(total, r.planAll);
-  const dv = calc === null ? null : Math.floor(calc);
-  const complete = vals.every((s) => { const v = parse(s); return v !== null && !Number.isNaN(v); }) && dv !== null;
+  const [days, setDays] = useState<string>(str(r.coverageDays));
+  const dv = parse(days);
+  const daysOk = dv !== null && Number.isInteger(dv);
+  const complete = vals.every((s) => { const v = parse(s); return v !== null && !Number.isNaN(v); }) && daysOk;
   const input = "w-24 rounded border px-1.5 py-1 text-right text-sm tabular-nums focus:outline-none";
   const dash = (s: string | null) => s || "–";
   return (
@@ -109,8 +107,12 @@ function Row({ r, sno, loc }: { r: ReportTableRow; sno: number; loc: Location })
         <td key={k} className={`${td} bg-brand-50 text-right tabular-nums`} data-plan={k + 1}>{q === null ? "–" : q.toLocaleString("en-IN")}</td>
       ))}
       <td className={td}>
-        <div className="text-sm font-semibold tabular-nums" data-days={dv ?? ""} aria-label={`Coverage days ${r.materialNumber}`}>{dv === null ? "–" : `D+${dv}`}</div>
-        <div className="mt-0.5 text-[11px] text-slate-500">{dv !== null ? `total stock covers ${dv} day${dv === 1 ? "" : "s"} of the plan` : "from total stock vs plan"}</div>
+        <input name={`days.${id}`} inputMode="numeric" placeholder="days" aria-label={`Coverage days ${r.materialNumber}`} value={days}
+          onChange={(e) => setDays(e.target.value)}
+          className={`${input} w-16 ${days.trim() !== "" && !daysOk ? "border-red-500 bg-red-50" : "border-slate-300 focus:border-brand-600"}`} />
+        <div className="mt-0.5 text-[11px] text-slate-500">
+          {daysOk ? `covered for ${dv} day${dv === 1 ? "" : "s"}` : days.trim() !== "" ? "whole days only" : ""}
+        </div>
       </td>
       <td className={`${td} text-xs text-slate-600`}>
         {r.updatedOn ?? "–"}

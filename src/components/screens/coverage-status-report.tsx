@@ -8,7 +8,7 @@ const td = "border border-slate-300 px-2 py-1.5 text-sm text-slate-800";
 const cellColour = (c: string | null) => (c ? HEAT_BG[c] : "bg-slate-50 text-slate-500");
 
 /** Norm criteria box (LP minimum D+2, KD 35-45 days). */
-export function CoverageCriteria({ note = "FG coverage (D+N) is worked out from the vendor's stock and supply against the production plan; each vendor shows the lowest across all its parts, and the overall figure is the lowest across all vendors. The number of parts already at D+1 or below is shown beside it." }: { note?: string }) {
+export function CoverageCriteria({ note = "FG coverage (D+N) is the lowest coverage the vendor entered across all its parts; the overall figure is the lowest across all vendors. The number of parts already at D+1 or below is shown beside it." }: { note?: string }) {
   return (
     <div data-criteria className="grid gap-3 rounded-lg border border-slate-200 bg-white p-3 text-xs text-slate-700 md:grid-cols-2">
       <div>
