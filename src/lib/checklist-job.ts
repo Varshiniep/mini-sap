@@ -3,6 +3,7 @@ import { prisma } from "@/lib/db";
 import { businessToday } from "@/lib/scope";
 import { writeAudit } from "@/lib/audit";
 import { mailConfigured, sendMail } from "@/lib/mailer";
+import { checklistAsOf } from "@/lib/checklist-clock";
 
 /**
  * The checklist timer (10:01 and 10:31 IST).
@@ -19,12 +20,14 @@ import { mailConfigured, sendMail } from "@/lib/mailer";
  */
 export async function runChecklistJob(opts: { date?: string } = {}) {
   const date = opts.date ?? businessToday();
+  // Normally now(); in demo mode today 10:32 IST, so the 10:01 and 10:31 steps happen at once.
+  const asOf = date === businessToday() ? await checklistAsOf(date) : new Date();
   return prisma.$transaction(async (tx) => {
     // One run at a time (the in-process timer and an external scheduler may overlap).
     const [{ locked }] = await tx.$queryRaw<{ locked: boolean }[]>`SELECT pg_try_advisory_xact_lock(hashtext('minisap.checklist-job')) AS locked`;
     if (!locked) return { date, skipped: "another run is in progress" as const };
 
-    const [{ n }] = await tx.$queryRaw<{ n: number }[]>`SELECT compliance.fn_run_compliance_check(${date}::date, now()) AS n`;
+    const [{ n }] = await tx.$queryRaw<{ n: number }[]>`SELECT compliance.fn_run_compliance_check(${date}::date, ${asOf}::timestamptz) AS n`;
 
     const queue = await tx.$queryRaw<{
       escalation_recipient_id: string; recipient_email: string | null; message_subject: string | null; stage: number;

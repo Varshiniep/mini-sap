@@ -8,13 +8,9 @@ import { loadVendorProfile } from "@/components/screens/vendor-detail";
 import { MODULE_LABEL, moduleSubmissions } from "@/components/screens/compliance";
 import { kdWeekMonday } from "@/lib/kd-subparts";
 import { fmtDate, fmtDateTime } from "@/lib/format";
+import { checklistMinutes } from "@/lib/checklist-clock";
+import { ensureChecklistJob } from "@/lib/checklist-lazy";
 
-const IST = "Asia/Kolkata";
-/** Minutes since midnight, IST. */
-function istMinutes(d = new Date()) {
-  const [h, m] = new Intl.DateTimeFormat("en-GB", { timeZone: IST, hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(d).split(":").map(Number);
-  return h * 60 + m;
-}
 const partType = (t: string) => (t === "KD" ? "KD" : "LP");
 
 type Work = { key: string; label: string; href: string; doneAt: Date | null; note?: string };
@@ -26,8 +22,11 @@ export default async function VendorDashboard() {
   if (!profile) return <PageHeader title="Vendor Dashboard" subtitle="This login is not linked to a vendor record." />;
   const { vendor, allocations } = profile;
   const week = kdWeekMonday(today);
+  // Create today's checklist alerts first if they are due, so this page shows them straight away.
+  await ensureChecklistJob();
+  const minutes = await checklistMinutes();
 
-  const [subs, unreadCount, unread, recent, l2Count, kdWeek, shortages] = await Promise.all([
+  const [subs, unreadCount, unread, recent, l2Count, kdWeek, shortages, mails] = await Promise.all([
     moduleSubmissions([vendor.vendor_id], today),
     prisma.notification.count({ where: { user_id: s.userId, read_at: null } }),
     prisma.notification.findMany({ where: { user_id: s.userId, read_at: null }, orderBy: { created_at: "desc" }, take: 5 }),
@@ -42,6 +41,14 @@ export default async function VendorDashboard() {
       orderBy: { followup_date: "desc" },
       take: 5,
     }),
+    // Today's missed-checklist e-mails to this vendor (10:01 alert, 10:31 escalation).
+    prisma.$queryRaw<{ stage: number; email: string | null; status: string; sent_at: Date | null; error: string | null; created: Date | null }[]>`
+      SELECT e.stage, r.recipient_email AS email, r.delivery_status AS status, r.sent_at, r.error_message AS error, e.triggered_at AS created
+      FROM compliance.escalation_recipient r
+      JOIN compliance.escalation_event e ON e.escalation_event_id = r.escalation_event_id
+      JOIN compliance.vendor_daily_compliance d ON d.vendor_daily_compliance_id = e.vendor_daily_compliance_id
+      WHERE r.channel = 'EMAIL' AND d.vendor_id = ${vendor.vendor_id}::uuid AND d.reporting_date = ${today}::date
+      ORDER BY e.stage`,
   ]);
   const revisions = shortages.length === 0 ? [] : await prisma.production_plan_version.findMany({
     where: { revision_date: { not: null }, production_plan_line: { some: { vendor_material_allocation: { vendor_id: vendor.vendor_id } } } },
@@ -55,8 +62,8 @@ export default async function VendorDashboard() {
   const kd = allocations.filter((a) => partType(a.material.material_type) === "KD");
   const dow = new Date(`${today}T00:00:00Z`).getUTCDay();   // 1 = Monday (KD week)
   const workingDay = true;   // HMI produces every day, Sundays included
-  const pastDue = istMinutes() >= 10 * 60;
-  const pastEscalation = istMinutes() >= 10 * 60 + 31;
+  const pastDue = minutes >= 10 * 60;
+  const pastEscalation = minutes >= 10 * 60 + 31;
 
   const work: Work[] = [];
   if (workingDay) {
@@ -100,6 +107,18 @@ export default async function VendorDashboard() {
                 Daily Checklist not submitted. A reminder has been e-mailed to you.
                 {pastEscalation && <strong> Immediate action required: escalated to your MRP and Chief MRP.</strong>}{" "}
                 <Link href="/vendor/checklist" className="font-medium underline">Submit now</Link>
+                {mails.length > 0 && (
+                  <ul className="mt-1 space-y-0.5 text-xs text-red-800" data-checklist-mails>
+                    {mails.map((m) => (
+                      <li key={m.stage} data-mail-status={m.status}>
+                        {m.stage === 1 ? "10:01 alert" : "10:31 escalation"} e-mail to {m.email ?? "your registered e-mail"}:{" "}
+                        {m.status === "SENT" ? `sent at ${fmtDateTime(m.sent_at ?? m.created ?? new Date()).split(", ")[1]}`
+                          : m.status === "PENDING" ? "being sent"
+                          : `not delivered (${(m.error ?? "unknown error").replace(/^Not sent: /, "")})`}
+                      </li>
+                    ))}
+                  </ul>
+                )}
               </li>
             )}
             {pending.filter((w) => w.key !== "CHECKLIST").map((w) => (

@@ -1,7 +1,7 @@
 import "server-only";
 import { prisma } from "@/lib/db";
 import { fgRows } from "@/lib/vendor-data";
-import { savedThreeDayPlans } from "@/lib/mat-req-plan";
+import { savedThreeDayPlans, threeDayOf, type ThreeDayParts } from "@/lib/mat-req-plan";
 
 export const REPORT_FIELDS = [
   { key: "total", label: "Total stock" },
@@ -19,7 +19,8 @@ export type CoverageReportRow = {
   values: (number | null)[];   // today's latest total / sub-part / T1 vendor stock
   coverageDays: number | null; // today's latest, whole days
   threeDay: number;            // 3-day plan (Daily Material Requirement Plan when saved, else plan D + D+1 + D+2)
-  plan: (number | null)[];     // plan requirement D+1..D+4
+  threeParts: ThreeDayParts;   // closing, WIP, D, D+1, D+2 that make up the 3-day plan
+  plan: (number | null)[];     // plan requirement D..D+4
   planAll: (number | null)[];  // plan requirement D+0..D+14, for the coverage days
   savedAt: string | null;      // last save of this material (any day), ISO
 };
@@ -97,8 +98,9 @@ export async function coverageReportRows(vendorId: string, date: string): Promis
       department: r.shop_name,
       values: l ? [n(l.total), n(l.subt1), n(l.t1v)] : [null, null, null],
       coverageDays: l?.days ?? null,
-      threeDay: matReq.get(r.allocation_id) ?? ((p[0] ?? 0) + (p[1] ?? 0) + (p[2] ?? 0)),
-      plan: p.slice(1, 5),
+      threeDay: threeDayOf(matReq.get(r.allocation_id), p).total,
+      threeParts: threeDayOf(matReq.get(r.allocation_id), p).parts,
+      plan: p.slice(0, 5),
       planAll: p,
       savedAt: savedBy.get(r.allocation_id) ?? null,
     };

@@ -36,6 +36,7 @@ export default async function Page({ searchParams }: PageProps<"/vendor/fg-stock
     materialName: r.materialName,
     plan: r.plan,
     threeDay: r.threeDay,
+    threeParts: r.threeParts,
     fourHour: r.fourHour,
     stock: r.stock,
     cover: r.cover,

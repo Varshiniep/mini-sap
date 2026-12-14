@@ -372,7 +372,7 @@ if (process.env.LATE_CHECKLIST_VENDOR) {
 
   await page.goto(`${BASE}/vendor/fg-stock`);
   const fgRow = page.locator(`tbody tr[data-material="${mat}"]`).first();
-  ok((await fgRow.locator("td").nth(6).innerText()).replace(/,/g, "") === "210", "FG Stock Details 3-day plan comes from the requirement plan");
+  ok((await fgRow.locator("[data-three]").innerText()).replace(/,/g, "") === "210", "FG Stock Details 3-day plan comes from the requirement plan");
   await page.waitForLoadState("networkidle");
   const hmi = page.locator('tbody tr[data-material] input[name^="hmi."]');
   await hmi.nth(0).focus();

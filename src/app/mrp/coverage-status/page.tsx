@@ -5,6 +5,7 @@ import { PlantSelect } from "@/components/plant-select";
 import { fgDetailRows, FG_DAYS, type FgDetailRow } from "@/lib/fg-details";
 import { lastWorkingDay, lpColour, plantCodes } from "@/lib/mrp-fg-coverage";
 import { fmtDate, fmtDateTime, pickDate } from "@/lib/format";
+import { ThreeDayValue } from "@/components/three-day";
 
 const th = "border border-slate-300 bg-slate-100 px-2 py-1.5 text-left text-xs font-semibold text-slate-700 whitespace-nowrap";
 const td = "border border-slate-200 px-2 py-1 align-top text-sm text-slate-800 whitespace-nowrap";
@@ -84,7 +85,7 @@ export default async function Page({ searchParams }: PageProps<"/mrp/coverage-st
                     <td className={td}>{r.shopName}</td>
                     <td className={`${td} font-mono text-xs`}>{r.materialNumber}</td>
                     <td className={td}>{r.materialName}</td>
-                    <td className={`${td} bg-brand-50 text-right font-semibold tabular-nums`}>{fmt(r.threeDay)}</td>
+                    <td className={`${td} bg-brand-50 text-right font-semibold tabular-nums`}><ThreeDayValue total={r.threeDay} parts={r.threeParts} /></td>
                     <td className={`${td} bg-amber-50 text-right tabular-nums`}>{fmt(r.fourHour)}</td>
                     {r.stock.map((q, j) => <td key={j} className={`${td} text-right tabular-nums`}>{fmt(q)}</td>)}
                     {Array.from({ length: FG_DAYS }, (_, k) => {

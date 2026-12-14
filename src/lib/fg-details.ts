@@ -1,7 +1,7 @@
 import "server-only";
 import { prisma } from "@/lib/db";
 import { fgRows } from "@/lib/vendor-data";
-import { savedThreeDayPlans } from "@/lib/mat-req-plan";
+import { savedThreeDayPlans, threeDayOf, type ThreeDayParts } from "@/lib/mat-req-plan";
 
 export const FG_DAYS = 11; // D+0 .. D+10
 export const STOCK_FIELDS = ["hmi", "wh", "t1", "transit", "t1transit"] as const;
@@ -15,6 +15,7 @@ export type FgDetailRow = {
   materialName: string;
   plan: (number | null)[];      // plan requirement D+0..D+10 (ACTIVE plan versions)
   threeDay: number;
+  threeParts: ThreeDayParts;    // closing, WIP, D, D+1, D+2 that make up the 3-day plan
   fourHour: number | null;      // qty per 4-hour slot of D+0
   stock: (number | null)[];     // today's latest HMI / WH / T1 / transit / T1 transit
   cover: (number | null)[];     // today's latest coverage qty D+0..D+10
@@ -109,6 +110,7 @@ export async function fgDetailRows(vendorId: string, date: string): Promise<FgDe
   return base.map((r) => {
     const p = planBy.get(r.allocation_id) ?? Array(FG_DAYS).fill(null);
     const c = coverBy.get(r.allocation_id);
+    const three = threeDayOf(matReq.get(r.allocation_id), p);
     return {
       allocationId: r.allocation_id,
       planLineId: r.plan_line_id,
@@ -118,7 +120,8 @@ export async function fgDetailRows(vendorId: string, date: string): Promise<FgDe
       materialName: r.material_name,
       plan: p,
       // 3-day plan comes from today's Daily Material Requirement Plan when saved (closing + WIP + D + D+1 + D+2), else plan D + D+1 + D+2.
-      threeDay: matReq.get(r.allocation_id) ?? (p[0] ?? 0) + (p[1] ?? 0) + (p[2] ?? 0),
+      threeDay: three.total,
+      threeParts: three.parts,
       fourHour: slotBy.get(r.allocation_id) ?? (p[0] === null ? null : Math.ceil(p[0] / 6)),
       stock: stockBy.get(r.allocation_id) ?? Array(STOCK_FIELDS.length).fill(null),
       cover: c?.q ?? Array(FG_DAYS).fill(null),

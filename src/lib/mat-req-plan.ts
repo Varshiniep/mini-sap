@@ -70,13 +70,24 @@ export async function matReqRows(vendorId: string, date: string): Promise<MatReq
   });
 }
 
+/** The parts of a 3-day plan: closing stock, WIP, D, D+1, D+2 (closing and WIP are null until the vendor saves a plan). */
+export type ThreeDayParts = [number | null, number | null, number | null, number | null, number | null];
+
+/** 3-day plan from the vendor's saved plan for the day, else from the production plan (D + D+1 + D+2). */
+export function threeDayOf(saved: { total: number; parts: ThreeDayParts } | undefined, plan: (number | null)[]) {
+  if (saved) return saved;
+  const parts: ThreeDayParts = [null, null, plan[0] ?? null, plan[1] ?? null, plan[2] ?? null];
+  return { total: (plan[0] ?? 0) + (plan[1] ?? 0) + (plan[2] ?? 0), parts };
+}
+
 /** Today's saved 3-day plan per allocation (from the Daily Material Requirement Plan), if the vendor has saved one. */
-export async function savedThreeDayPlans(vendorId: string, date: string): Promise<Map<string, number>> {
-  const rows = await prisma.$queryRaw<{ allocation_id: string; q: unknown }[]>`
-    SELECT DISTINCT ON (x.allocation_id) x.allocation_id, (COALESCE(x.closing_stock_qty, 0) + COALESCE(x.wip_qty, 0) + COALESCE(x.required_qty[1], 0) + COALESCE(x.required_qty[2], 0) + COALESCE(x.required_qty[3], 0)) AS q
+export async function savedThreeDayPlans(vendorId: string, date: string): Promise<Map<string, { total: number; parts: ThreeDayParts }>> {
+  const rows = await prisma.$queryRaw<{ allocation_id: string; q: unknown; c: unknown; w: unknown; d0: unknown; d1: unknown; d2: unknown }[]>`
+    SELECT DISTINCT ON (x.allocation_id) x.allocation_id, (COALESCE(x.closing_stock_qty, 0) + COALESCE(x.wip_qty, 0) + COALESCE(x.required_qty[1], 0) + COALESCE(x.required_qty[2], 0) + COALESCE(x.required_qty[3], 0)) AS q,
+           x.closing_stock_qty AS c, x.wip_qty AS w, x.required_qty[1] AS d0, x.required_qty[2] AS d1, x.required_qty[3] AS d2
     FROM vendor_ops.material_requirement_plan_line x
     JOIN vendor_ops.vendor_submission s ON s.submission_id = x.submission_id
     WHERE s.vendor_id = ${vendorId}::uuid AND s.reporting_date = ${date}::date AND s.status IN ('SUBMITTED','VALIDATED')
     ORDER BY x.allocation_id, s.version_no DESC`;
-  return new Map(rows.map((r) => [r.allocation_id, Number(r.q)]));
+  return new Map(rows.map((r) => [r.allocation_id, { total: Number(r.q), parts: [n(r.c), n(r.w), n(r.d0), n(r.d1), n(r.d2)] as ThreeDayParts }]));
 }

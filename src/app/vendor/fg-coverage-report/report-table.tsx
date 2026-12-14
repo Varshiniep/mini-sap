@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { ExcelGrid } from "@/components/excel-grid";
 import { ShortAlertHost, shortAlert } from "@/components/short-alert";
+import { ThreeDayValue, type ThreeDayParts } from "@/components/three-day";
 
 export type ReportTableRow = {
   allocationId: string;
@@ -13,7 +14,8 @@ export type ReportTableRow = {
   values: (number | null)[];
   coverageDays: number | null;
   threeDay: number;           // 3-day plan
-  plan: (number | null)[];    // plan requirement D+1..D+4
+  threeParts: ThreeDayParts;  // closing, WIP, D, D+1, D+2
+  plan: (number | null)[];    // plan requirement D..D+4
   updatedOn: string | null;   // date of the last save
   updatedTime: string | null; // time of the last save
 };
@@ -60,7 +62,7 @@ export function ReportTable({ rows, loc }: { rows: ReportTableRow[]; loc: Locati
             <th className={th}>Category</th>
             {FIELDS.map((f) => <th key={f.key} className={th}>{f.label}</th>)}
             <th className={`${th} bg-brand-50`}>3-Day Plan</th>
-            {[1, 2, 3, 4].map((k) => <th key={k} className={`${th} bg-brand-50`}>D+{k}</th>)}
+            {[0, 1, 2, 3, 4].map((k) => <th key={k} className={`${th} bg-brand-50`}>{k === 0 ? "D" : `D+${k}`}</th>)}
             <th className={th}>Coverage days</th>
             <th className={th}>Updated on</th>
             <th className={th} title="Ticks automatically when every box in the row is filled">✓</th>
@@ -107,9 +109,9 @@ function Row({ r, sno, loc }: { r: ReportTableRow; sno: number; loc: Location })
             className={`${input} ${Number.isNaN(parse(vals[j]) ?? 0) || (j === 0 && (parse(vals[0]) ?? Infinity) < r.threeDay) ? "border-red-500 bg-red-50 text-red-700" : "border-slate-300 focus:border-brand-600"}`} />
         </td>
       ))}
-      <td className={`${td} bg-brand-50 text-right font-semibold tabular-nums`} data-three>{r.threeDay.toLocaleString("en-IN")}</td>
+      <td className={`${td} bg-brand-50 text-right font-semibold tabular-nums`}><ThreeDayValue total={r.threeDay} parts={r.threeParts} /></td>
       {r.plan.map((q, k) => (
-        <td key={k} className={`${td} bg-brand-50 text-right tabular-nums`} data-plan={k + 1}>{q === null ? "–" : q.toLocaleString("en-IN")}</td>
+        <td key={k} className={`${td} bg-brand-50 text-right tabular-nums`} data-plan={k}>{q === null ? "–" : q.toLocaleString("en-IN")}</td>
       ))}
       <td className={td}>
         <input name={`days.${id}`} inputMode="numeric" placeholder="days" aria-label={`Coverage days ${r.materialNumber}`} value={days}

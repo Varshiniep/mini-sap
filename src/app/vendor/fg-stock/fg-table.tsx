@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { ExcelGrid } from "@/components/excel-grid";
 import { ShortAlertHost, shortAlert } from "@/components/short-alert";
+import { ThreeDayValue, type ThreeDayParts } from "@/components/three-day";
 
 export type FgTableRow = {
   allocationId: string;
@@ -12,6 +13,7 @@ export type FgTableRow = {
   materialName: string;
   plan: (number | null)[];
   threeDay: number;
+  threeParts: ThreeDayParts;
   fourHour: number | null;
   stock: (number | null)[];
   cover: (number | null)[];
@@ -105,7 +107,7 @@ function Row({ r, sno, date, days }: { r: FgTableRow; sno: number; date: string;
       <td className={td}>{r.shopName}</td>
       <td className={`${td} font-mono text-xs`}>{r.materialNumber}</td>
       <td className={td}>{r.materialName}</td>
-      <td className={`${td} bg-brand-50 text-right font-semibold tabular-nums`}>{fmt(r.threeDay)}</td>
+      <td className={`${td} bg-brand-50 text-right font-semibold tabular-nums`}><ThreeDayValue total={r.threeDay} parts={r.threeParts} /></td>
       <td className={`${td} bg-amber-50 text-right tabular-nums`}>{fmt(r.fourHour)}</td>
       {STOCK_COLS.map((c, j) => (
         <td key={c.key} className={td}>
