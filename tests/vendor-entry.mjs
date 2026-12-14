@@ -48,7 +48,7 @@ async function submit(page, label) {
   const { ctx, page } = await session("V026");   // KD vendor
   ok((await page.locator('aside a[href="/vendor/kd-stock"]').count()) === 1, "KD vendor sees the KD menu entry");
   await page.goto(`${BASE}/vendor/kd-stock`);
-  ok(/Weekly update for KD parts only · week of Monday/.test(await page.locator("main").innerText()), "page says weekly, Monday, KD parts only");
+  ok(/Week of /.test(await page.locator("[data-report-date]").innerText()), "page shows the KD week in the corner");
   const srcs = await page.locator("tbody tr[data-sub]").evaluateAll((rs) => rs.length);
   ok(srcs > 0, `KD vendor has KD lines (${srcs})`);
   const head = (await page.locator("thead").innerText()).replace(/\s+/g, " ").toUpperCase();
@@ -391,7 +391,7 @@ for (const [id, lpN, kdN] of [["V001", 12, 0], ["V026", 0, 20]]) {
   await page.goto(`${BASE}/vendor`);
   const main = await page.locator("main").innerText();
   ok(/Vendor Dashboard/.test(main) && !/Assigned MRP/i.test(main), `${id}: professional title, no Assigned MRP card`);
-  ok(new RegExp(`LP ${lpN} · KD ${kdN}`).test(main) && new RegExp(`Supplied Parts \\(LP ${lpN} / KD ${kdN}\\)`).test(main), `${id}: parts count LP ${lpN} / KD ${kdN}`);
+  ok((await page.locator('[data-pie="Supplied parts"] [data-slice="LP parts"]').innerText()).includes(String(lpN)) && new RegExp(`Supplied Parts \\(LP ${lpN} / KD ${kdN}\\)`).test(main), `${id}: parts count LP ${lpN} / KD ${kdN}`);
   const types = await page.locator("table tbody tr td:last-child").allInnerTexts();
   ok(types.length === lpN + kdN && types.every((t) => (kdN ? t === "KD" : t === "LP")), `${id}: each part marked LP or KD`);
   ok(/Updates Due – Today/.test(main) && /Unread Notifications/.test(main), `${id}: pending updates and unread notifications shown`);

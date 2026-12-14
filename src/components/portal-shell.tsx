@@ -25,7 +25,7 @@ export async function PortalShell({ portal, session, children }: { portal: Porta
               Notifications <span className="ml-1 rounded-full bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-700">{unread}</span>
             </span>
             <span className="text-slate-700">
-              <span className="font-medium">{session.fullName}</span>
+              <span className="font-medium">{session.fullName.replace(/\s*\(vendor user\)\s*$/i, "")}</span>
               <span className="ml-2 text-xs text-slate-400">{session.loginId} · {ROLE_LABEL[session.role]}</span>
             </span>
             <form action={logout}>

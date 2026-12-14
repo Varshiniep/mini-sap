@@ -2,11 +2,12 @@ import Link from "next/link";
 import { requireRole } from "@/lib/dal";
 import { prisma } from "@/lib/db";
 import { businessToday } from "@/lib/scope";
-import { Card, Kpi, PageHeader, Badge, DataTable } from "@/components/ui";
+import { Card, PageHeader, Badge, DataTable } from "@/components/ui";
+import { PieChart } from "@/components/pie-chart";
 import { loadVendorProfile } from "@/components/screens/vendor-detail";
 import { MODULE_LABEL, moduleSubmissions } from "@/components/screens/compliance";
 import { kdWeekMonday } from "@/lib/kd-subparts";
-import { VENDOR_CATEGORY_LABEL, fmtDate, fmtDateTime, fmtQty } from "@/lib/format";
+import { fmtDate, fmtDateTime } from "@/lib/format";
 
 const IST = "Asia/Kolkata";
 /** Minutes since midnight, IST. */
@@ -26,15 +27,11 @@ export default async function VendorDashboard() {
   const { vendor, allocations } = profile;
   const week = kdWeekMonday(today);
 
-  const [subs, unreadCount, unread, recent, todayReq, l2Count, kdWeek, shortages] = await Promise.all([
+  const [subs, unreadCount, unread, recent, l2Count, kdWeek, shortages] = await Promise.all([
     moduleSubmissions([vendor.vendor_id], today),
     prisma.notification.count({ where: { user_id: s.userId, read_at: null } }),
     prisma.notification.findMany({ where: { user_id: s.userId, read_at: null }, orderBy: { created_at: "desc" }, take: 5 }),
     prisma.vendor_submission.findMany({ where: { vendor_id: vendor.vendor_id }, orderBy: { submitted_at: "desc" }, take: 6 }),
-    prisma.$queryRaw<{ lines: bigint; three_day: number | null }[]>`
-      SELECT count(*) AS lines, sum(three_day_qty)::float AS three_day
-      FROM reporting.fact_plan_requirement
-      WHERE vendor_id = ${vendor.vendor_id}::uuid AND is_active_version AND requirement_date = ${today}::date`,
     prisma.$queryRaw<{ n: bigint }[]>`SELECT count(*) AS n FROM core.fg_l2_mapping WHERE vendor_id = ${vendor.vendor_id}::uuid AND status = 'ACTIVE'`,
     prisma.$queryRaw<{ at: Date | null }[]>`
       SELECT max(submitted_at) AS at FROM vendor_ops.vendor_submission
@@ -78,14 +75,20 @@ export default async function VendorDashboard() {
   const pending = work.filter((w) => !w.doneAt);
   const checklistPending = pending.some((w) => w.key === "CHECKLIST");
 
+  const totalNotes = await prisma.notification.count({ where: { user_id: s.userId } });
   return (
     <div className="space-y-6">
-      <PageHeader title="Vendor Dashboard" subtitle={`${vendor.vendor_name} · ${vendor.vendor_code} · ${VENDOR_CATEGORY_LABEL[vendor.vendor_category]} · Reporting date ${fmtDate(today)}`} />
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <Kpi label="Supplied Parts" value={allocations.length} hint={`LP ${lp.length} · KD ${kd.length}`} />
-        <Kpi label="Pending Updates – Today" value={pending.length} hint={`${work.length - pending.length} of ${work.length} completed`} />
-        <Kpi label="Production Plan Lines – Today" value={Number(todayReq[0]?.lines ?? 0)} hint={`Three-day requirement ${fmtQty(todayReq[0]?.three_day ?? 0)}`} href={`/vendor/production-plan?date=${today}`} />
-        <Kpi label="Unread Notifications" value={unreadCount} href="/vendor/alerts?unread=1" />
+      <PageHeader title="Vendor Dashboard" actions={<span className="text-sm text-slate-500" data-report-date>Reporting date {fmtDate(today)}</span>} />
+      <div className="grid gap-4 lg:grid-cols-3" data-vendor-pies>
+        <Card title="Supplied parts">
+          <PieChart title="Supplied parts" unit="parts" slices={[{ label: "LP parts", value: lp.length, color: "#2563eb" }, { label: "KD parts", value: kd.length, color: "#f59e0b" }]} />
+        </Card>
+        <Card title="Updates – today">
+          <PieChart title="Updates today" unit="updates" slices={[{ label: "Completed", value: work.length - pending.length, color: "#059669" }, { label: "Pending", value: pending.length, color: "#dc2626" }]} />
+        </Card>
+        <Card title="Notifications" actions={<Link href="/vendor/alerts?unread=1" className="text-xs text-brand-600 hover:underline">View</Link>}>
+          <PieChart title="Notifications" unit="notifications" slices={[{ label: "Unread", value: unreadCount, color: "#dc2626" }, { label: "Read", value: Math.max(0, totalNotes - unreadCount), color: "#94a3b8" }]} />
+        </Card>
       </div>
 
       {pastDue && pending.length > 0 && (
@@ -123,7 +126,6 @@ export default async function VendorDashboard() {
               ))}
             </ul>
           )}
-          {workingDay && <p className="mt-3 text-xs text-slate-500">Daily updates are due by 10:00 IST (Monday to Saturday).</p>}
         </Card>
         <Card title={`Unread Notifications (${unreadCount})`} actions={<Link href="/vendor/alerts" className="text-xs text-brand-600 hover:underline">View all</Link>}>
           {unread.length === 0 ? <p className="text-sm text-slate-400">No unread notifications.</p> : (

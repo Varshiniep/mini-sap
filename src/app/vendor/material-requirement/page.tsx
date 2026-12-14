@@ -33,14 +33,9 @@ export default async function Page() {
 
   return (
     <div className="space-y-4">
-      <PageHeader title="Daily Material Requirement Plan" subtitle={`Reporting date ${fmtDate(date)} · required quantity for D to D+14`} />
+      <PageHeader title="Daily Material Requirement Plan" actions={<span className="text-sm text-slate-500" data-report-date>Reporting date {fmtDate(date)}</span>} />
       {rows.length === 0 ? <Note>No materials are allocated to you.</Note> : (
         <SubmitForm action={submitMatReqPlan} late={false} submitLabel="Submit requirement plan">
-          <Note>
-            Enter the closing stock of yesterday and the WIP quantity. The required quantity for each day is filled in from the production plan; change it where needed.
-            3-Day Plan = Closing Stock (Yesterday) + WIP + D+1 + D+2, and works itself out as you type.
-            Works like Excel: Enter or the arrow keys move between cells, and you can paste a block copied from Excel.
-          </Note>
           <ReqTable key={version} rows={tableRows} dates={dates} />
         </SubmitForm>
       )}

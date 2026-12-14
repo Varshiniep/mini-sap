@@ -52,15 +52,10 @@ export default async function Page() {
 
   return (
     <div className="space-y-4">
-      <PageHeader title="KD Part Stock Availability" subtitle={`Weekly update for KD parts only · week of Monday ${fmtDate(week)} · due Monday 10:00`} />
+      <PageHeader title="KD Part Stock Availability" actions={<span className="text-sm text-slate-500" data-report-date>Week of {fmtDate(week)}</span>} />
       {late.late && <Note>Monday 10:00 has passed and this week&apos;s KD update has not been sent, so a delay reason is required.</Note>}
       {rows.length === 0 ? <Note>No sub-parts listed for your KD parts yet. Add your first one below.</Note> : (
         <SubmitForm action={submitKdStock} late={late.late} dueLabel="Monday 10:00 due time" submitLabel="Submit KD stock">
-          <Note>
-            Update this once a week, every Monday by 10:00. Only your KD parts are listed; LP parts are not updated here.
-            For each sub-part enter the sub-part stock (do not include in-transit qty), the coverage days at plant end only (whole days), the in-transit qty (0 if none) and, when something is in transit, the ETA date to Chennai.
-            Updated on fills in by itself when you save, and the tick appears when the row is complete. Leave a whole row blank to skip it.
-          </Note>
           <KdTable key={version} rows={rows} />
         </SubmitForm>
       )}

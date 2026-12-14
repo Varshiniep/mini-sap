@@ -65,15 +65,10 @@ export default async function Page() {
 
   return (
     <div className="space-y-4">
-      <PageHeader title="L2 Sub-Part Stock Availability" subtitle={`Reporting date ${fmtDate(date)} · your FG-to-L2 sub-parts and today's stock in one place`} />
+      <PageHeader title="L2 Sub-Part Stock Availability" actions={<span className="text-sm text-slate-500" data-report-date>Reporting date {fmtDate(date)}</span>} />
       {late.late && <Note>The due time has passed and you have not sent this update today, so a delay reason is required.</Note>}
       {rows.length === 0 ? <Note>No L2 sub-parts yet. Add your first one below.</Note> : (
         <SubmitForm action={submitL2Stock} late={late.late} dueLabel={late.dueAt ? `${fmtDateTime(late.dueAt).split(", ")[1]} due time` : undefined} submitLabel="Submit L2 availability">
-          <Note>
-            Type today&apos;s required quantity, available stock, transit and coverage days (whole days) for each sub-part. The grey reference figure (FG 3-day plan × usage) is only a guide.
-            If available stock is below the requirement, the box turns red and the expected replenishment date and quantity are needed.
-            Updated on fills in by itself when you save, and the tick appears when the row is complete. Leave a whole row blank to skip it.
-          </Note>
           <L2Table key={version} rows={rows} />
         </SubmitForm>
       )}

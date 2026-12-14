@@ -27,7 +27,7 @@ export default async function Page() {
 
   return (
     <div className="space-y-4">
-      <PageHeader title="Daily Checklist" subtitle={`${template.template_name ?? "Vendor Daily Confirmation Points"} · ${fmtDate(date)}`} />
+      <PageHeader title="Daily Checklist" actions={<span className="text-sm text-slate-500" data-report-date>Reporting date {fmtDate(date)}</span>} />
       {showTimer && <Countdown dueAt={new Date(late.dueAt!).toISOString()} />}
       {/* One remark box appears only when it is past 10:00 and today's checklist has not been sent. */}
       <SubmitForm action={submitChecklist} late={late.late} reasonLabel="Remarks (required: the checklist is being sent after 10:00)" submitLabel="Submit checklist">

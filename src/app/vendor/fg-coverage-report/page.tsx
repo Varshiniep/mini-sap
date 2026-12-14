@@ -40,14 +40,10 @@ export default async function Page() {
 
   return (
     <div className="space-y-4">
-      <PageHeader title="FG Stock Coverage Report" subtitle={`Reporting date ${fmtDate(date)} · location and category come from your vendor profile`} />
+      <PageHeader title="FG Stock Coverage Report" actions={<span className="text-sm text-slate-500" data-report-date>Reporting date {fmtDate(date)}</span>} />
       {late.late && <Note>The due time has passed and you have not sent this update today, so a delay reason is required.</Note>}
       {rows.length === 0 || !loc ? <Note>No FG materials are allocated to you.</Note> : (
         <SubmitForm action={submitCoverageReport} late={late.late} dueLabel={dueLabel} submitLabel="Submit coverage report">
-          <Note>
-            For each material enter the total stock, the sub-part stock, the T1 vendor stock and how many whole days it covers.
-            Updated on fills in by itself when you save, and the tick appears when every box in the row is filled. Leave a whole row blank to skip it.
-          </Note>
           <ReportTable key={version} rows={tableRows} loc={loc} />
         </SubmitForm>
       )}

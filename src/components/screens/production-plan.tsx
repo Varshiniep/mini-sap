@@ -146,15 +146,17 @@ export async function ProductionPlanScreen({ session, params, basePath }: { sess
     <div>
       <PageHeader
         title="Production Plan"
-        subtitle={isVendor ? "Your three-month rolling plan, by part and required date. View only." : "Three-month rolling plan, by part and required date. View only."}
+        subtitle={isVendor ? undefined : "Three-month rolling plan, by part and required date. View only."}
       />
 
       <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
         <MonthSelect basePath={basePath} value={month} options={options} />
-        <span className="text-xs text-slate-500">
-          Three-day plan = D+0 + D+1 + D+2. 4-hour plan = quantity to supply in each 4-hour slot of the required date (from 12 AM).
-          D+n is the requirement n days after the required date (HMI produces every day).
-        </span>
+        {!isVendor && (
+          <span className="text-xs text-slate-500">
+            Three-day plan = D+0 + D+1 + D+2. 4-hour plan = quantity to supply in each 4-hour slot of the required date (from 12 AM).
+            D+n is the requirement n days after the required date (HMI produces every day).
+          </span>
+        )}
       </div>
 
       <div className="overflow-x-auto rounded-lg border border-slate-200 bg-white">

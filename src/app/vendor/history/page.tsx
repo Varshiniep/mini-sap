@@ -24,7 +24,7 @@ export default async function Page({ searchParams }: PageProps<"/vendor/history"
   return (
     <div>
       <AlertsHistoryTabs active="history" />
-      <PageHeader title="Submission History" subtitle="Every submission is kept. A new update adds a version; nothing is replaced." />
+      <PageHeader title="Submission History" />
       <form className="mb-3 flex gap-2 text-sm">
         <select name="module" defaultValue={sp.module ?? ""} className="rounded-md border border-slate-300 px-2 py-1.5">
           <option value="">All modules</option>{[...MODULES, "MAT_REQ_PLAN"].map((m) => <option key={m} value={m}>{MODULE_LABEL[m]}</option>)}
