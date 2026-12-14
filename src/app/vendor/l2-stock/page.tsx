@@ -6,7 +6,8 @@ import { fgRows, l2Mappings, latestToday } from "@/lib/vendor-data";
 import { lateness } from "@/lib/submissions";
 import { SubmitForm } from "@/components/submit-form";
 import { PageHeader, Note } from "@/components/ui";
-import { fmtDate, fmtDateTime } from "@/lib/format";
+import { fmtDate, fmtDateTime, pickDate } from "@/lib/format";
+import { EntryFilters, PastDay } from "@/components/entry-filters";
 import { addL2Mapping, submitL2Stock } from "./actions";
 import { L2Table, type L2TableRow } from "./l2-table";
 import { AddMapping } from "./add-mapping";
@@ -18,9 +19,13 @@ type Last = {
 const IST = "Asia/Kolkata";
 const n = (v: unknown) => (v === null || v === undefined ? null : Number(v));
 
-export default async function Page() {
+export default async function Page({ searchParams }: PageProps<"/vendor/l2-stock">) {
   const s = await requireRole("VENDOR");
-  const date = businessToday();
+  const sp = (await searchParams) as Record<string, string | undefined>;
+  const today = businessToday();
+  const picked = pickDate(sp.date, today);
+  const date = picked > today ? today : picked;
+  const isToday = date === today;
   const [maps, last, late, fgs, saved] = await Promise.all([
     l2Mappings(s.vendorId!, date),
     latestToday<Last>("l2_stock_position", "mapping_id", s.vendorId!, date),
@@ -55,7 +60,7 @@ export default async function Page() {
       transit: n(l?.transit_qty),
       expDate: l?.expected_replenishment_date ? l.expected_replenishment_date.toISOString().slice(0, 10) : null,
       expQty: n(l?.expected_replenishment_qty),
-      days: days !== null && Number.isInteger(days) ? days : null,
+      days: days !== null ? Math.floor(days) : null,
       updatedOn: at ? at.toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric", timeZone: IST }) : null,
       updatedTime: at ? at.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", second: "2-digit", timeZone: IST }) : null,
     };
@@ -66,13 +71,16 @@ export default async function Page() {
   return (
     <div className="space-y-4">
       <PageHeader title="L2 Sub-Part Stock Availability" actions={<span className="text-sm text-slate-500" data-report-date>Reporting date {fmtDate(date)}</span>} />
-      {late.late && <Note>The due time has passed and you have not sent this update today, so a delay reason is required.</Note>}
-      {rows.length === 0 ? <Note>No L2 sub-parts yet. Add your first one below.</Note> : (
+      {isToday && late.late && <Note>The due time has passed and you have not sent this update today, so a delay reason is required.</Note>}
+      <EntryFilters date={date} today={today} />
+      {rows.length === 0 ? <Note>No L2 sub-parts yet. Add your first one below.</Note> : !isToday ? (
+        <PastDay><L2Table key={`${date}${version}`} rows={rows} /></PastDay>
+      ) : (
         <SubmitForm action={submitL2Stock} late={late.late} dueLabel={late.dueAt ? `${fmtDateTime(late.dueAt).split(", ")[1]} due time` : undefined} submitLabel="Submit L2 availability">
           <L2Table key={version} rows={rows} />
         </SubmitForm>
       )}
-      {fgOptions.length > 0 && <AddMapping action={addL2Mapping} fgOptions={fgOptions} />}
+      {isToday && fgOptions.length > 0 && <AddMapping action={addL2Mapping} fgOptions={fgOptions} />}
     </div>
   );
 }

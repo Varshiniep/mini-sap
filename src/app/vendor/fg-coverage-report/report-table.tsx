@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { ExcelGrid } from "@/components/excel-grid";
+import { ShortAlertHost, shortAlert } from "@/components/short-alert";
 
 export type ReportTableRow = {
   allocationId: string;
@@ -41,6 +42,8 @@ const parse = (s: string) => {
 /** Vendor entry sheet: location columns come from the vendor master; the tick appears when the row is complete. */
 export function ReportTable({ rows, loc }: { rows: ReportTableRow[]; loc: Location }) {
   return (
+    <>
+    <ShortAlertHost />
     <ExcelGrid>
       <table className="min-w-full">
         <thead className="bg-slate-50">
@@ -68,6 +71,7 @@ export function ReportTable({ rows, loc }: { rows: ReportTableRow[]; loc: Locati
         </tbody>
       </table>
     </ExcelGrid>
+    </>
   );
 }
 
@@ -99,7 +103,8 @@ function Row({ r, sno, loc }: { r: ReportTableRow; sno: number; loc: Location })
         <td key={f.key} className={td}>
           <input name={`${f.key}.${id}`} inputMode="decimal" aria-label={`${f.label} ${r.materialNumber}`} value={vals[j]}
             onChange={(e) => setVals((p) => p.map((x, q) => (q === j ? e.target.value : x)))}
-            className={`${input} ${Number.isNaN(parse(vals[j]) ?? 0) ? "border-red-500 bg-red-50" : "border-slate-300 focus:border-brand-600"}`} />
+            onBlur={(e) => { const v = parse(e.target.value); if (j === 0 && v !== null && !Number.isNaN(v) && v < r.threeDay) shortAlert(`${r.materialNumber}: total stock ${v} is less than the 3-day requirement of ${r.threeDay}.`); }}
+            className={`${input} ${Number.isNaN(parse(vals[j]) ?? 0) || (j === 0 && (parse(vals[0]) ?? Infinity) < r.threeDay) ? "border-red-500 bg-red-50 text-red-700" : "border-slate-300 focus:border-brand-600"}`} />
         </td>
       ))}
       <td className={`${td} bg-brand-50 text-right font-semibold tabular-nums`} data-three>{r.threeDay.toLocaleString("en-IN")}</td>

@@ -3,16 +3,21 @@ import { businessToday } from "@/lib/scope";
 import { matReqRows, REQ_DAYS } from "@/lib/mat-req-plan";
 import { SubmitForm } from "@/components/submit-form";
 import { PageHeader, Note } from "@/components/ui";
-import { fmtDate } from "@/lib/format";
+import { fmtDate, pickDate } from "@/lib/format";
+import { EntryFilters, PastDay } from "@/components/entry-filters";
 import { submitMatReqPlan } from "./actions";
 import { ReqTable, type ReqTableRow } from "./req-table";
 
 const IST = "Asia/Kolkata";
 const dm = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}`;
 
-export default async function Page() {
+export default async function Page({ searchParams }: PageProps<"/vendor/material-requirement">) {
   const s = await requireRole("VENDOR");
-  const date = businessToday();
+  const sp = (await searchParams) as Record<string, string | undefined>;
+  const today = businessToday();
+  const picked = pickDate(sp.date, today);
+  const date = picked > today ? today : picked;
+  const isToday = date === today;
   const rows = await matReqRows(s.vendorId!, date);
   const start = new Date(`${date}T00:00:00Z`);
   const dates = Array.from({ length: REQ_DAYS }, (_, k) => {
@@ -34,7 +39,10 @@ export default async function Page() {
   return (
     <div className="space-y-4">
       <PageHeader title="Daily Material Requirement Plan" actions={<span className="text-sm text-slate-500" data-report-date>Reporting date {fmtDate(date)}</span>} />
-      {rows.length === 0 ? <Note>No materials are allocated to you.</Note> : (
+      <EntryFilters date={date} today={today} />
+      {rows.length === 0 ? <Note>No materials are allocated to you.</Note> : !isToday ? (
+        <PastDay><ReqTable key={`${date}${version}`} rows={tableRows} dates={dates} /></PastDay>
+      ) : (
         <SubmitForm action={submitMatReqPlan} late={false} submitLabel="Submit requirement plan">
           <ReqTable key={version} rows={tableRows} dates={dates} />
         </SubmitForm>

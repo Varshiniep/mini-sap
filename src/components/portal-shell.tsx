@@ -3,6 +3,7 @@ import { Sidebar } from "@/components/sidebar";
 import { LiveClock } from "@/components/live-clock";
 import { logout } from "@/lib/auth-actions";
 import { prisma } from "@/lib/db";
+import { ensureChecklistJob } from "@/lib/checklist-lazy";
 import type { Portal } from "@/lib/portals";
 import type { SessionPayload } from "@/lib/session";
 
@@ -14,6 +15,7 @@ const ROLE_LABEL: Record<string, string> = {
 };
 
 export async function PortalShell({ portal, session, children }: { portal: Portal; session: SessionPayload; children: ReactNode }) {
+  await ensureChecklistJob();
   const unread = await prisma.notification.count({ where: { user_id: session.userId, read_at: null } });
   return (
     <div className="flex min-h-screen">

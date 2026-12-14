@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { ExcelGrid } from "@/components/excel-grid";
+import { ShortAlertHost, shortAlert } from "@/components/short-alert";
 
 export type FgTableRow = {
   allocationId: string;
@@ -46,6 +47,8 @@ const parse = (s: string) => {
  */
 export function FgTable({ rows, date, days }: { rows: FgTableRow[]; date: string; days: number }) {
   return (
+    <>
+    <ShortAlertHost />
     <ExcelGrid>
       <table className="min-w-full">
         <thead className="sticky top-0 bg-slate-50">
@@ -71,6 +74,7 @@ export function FgTable({ rows, date, days }: { rows: FgTableRow[]; date: string
         </tbody>
       </table>
     </ExcelGrid>
+    </>
   );
 }
 
@@ -120,6 +124,7 @@ function Row({ r, sno, date, days }: { r: FgTableRow; sno: number; date: string;
             <input name={`d${k}.${id}`} inputMode="decimal" placeholder={String(req)} value={cover[k]}
               aria-label={`D+${k} ${r.materialNumber}`} title={`Plan requirement ${req}`}
               onChange={(e) => setCover((p) => p.map((x, q) => (q === k ? e.target.value : x)))}
+              onBlur={(e) => { const v = parse(e.target.value); if (v !== null && !Number.isNaN(v) && v < req) shortAlert(`${r.materialNumber} D+${k}: ${v} is less than the actual requirement of ${req}. Enter a remark for this day.`); }}
               className={`${input} ${short[k] ? "border-red-500 bg-red-50 text-red-700 ring-1 ring-red-500" : "border-slate-300 focus:border-brand-600"}`} />
             <div className="mt-0.5 text-[10px] text-slate-400">plan {req}</div>
             {short[k] && (
