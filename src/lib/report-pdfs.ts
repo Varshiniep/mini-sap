@@ -36,7 +36,7 @@ export async function dailyReportPdf(opts: { vendorIds: string[]; mrpLabel: stri
           i + 1, r.supplierCode ?? r.vendorCode, r.vendorName, r.plantCodes,
           { text: r.updated ? "Yes" : "No", color: r.updated ? [0.02, 0.5, 0.35] : C.RED, bold: true },
           r.lastUpdated ? fmtDateTime(r.lastUpdated) : "-",
-          { text: r.fgDays === null ? "Not reported" : `D+${r.fgDays}${r.fgCritical > 0 ? ` (${r.fgCritical} part${r.fgCritical > 1 ? "s" : ""} at D+1)` : ""}`, fill: fill(fg), color: fg && fg !== "YELLOW" ? C.WHITE : undefined, bold: true },
+          { text: r.fgDays === null ? "Not reported" : `D+${r.fgDays}`, fill: fill(fg), color: fg && fg !== "YELLOW" ? C.WHITE : undefined, bold: true },
           { text: !r.hasKd ? "NA" : r.kdDays === null ? "Not reported" : `${r.kdDays} days`, fill: r.hasKd ? fill(kd) : undefined, color: r.hasKd && kd && kd !== "YELLOW" ? C.WHITE : undefined, bold: r.hasKd },
           r.remarks, r.partCount,
         ];

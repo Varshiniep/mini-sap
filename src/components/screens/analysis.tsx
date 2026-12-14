@@ -109,10 +109,10 @@ export async function dayWise(from: string, to: string, mrpId?: string | null) {
     GROUP BY d.reporting_date ORDER BY d.reporting_date DESC`;
 }
 
-export function DayWiseTable({ rows }: { rows: DayRow[] }) {
+export function DayWiseTable({ rows, hrefFor }: { rows: DayRow[]; hrefFor?: (r: DayRow) => string }) {
   return (
     <DataTable rows={rows} rowKey={(r) => r.reporting_date.toISOString()} empty="No days in range." columns={[
-      { key: "d", header: "Date", cell: (r) => fmtDate(r.reporting_date) },
+      { key: "d", header: "Date", cell: (r) => hrefFor ? <Link className="font-medium text-brand-600 hover:underline" href={hrefFor(r)}>{fmtDate(r.reporting_date)}</Link> : fmtDate(r.reporting_date) },
       { key: "v", header: "Vendors", align: "right", cell: (r) => r.vendors },
       { key: "ot", header: "Checklist on time", align: "right", cell: (r) => `${r.on_time} (${pct(r.on_time, r.vendors)})` },
       { key: "g", header: "In grace", align: "right", cell: (r) => r.in_grace },

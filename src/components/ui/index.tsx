@@ -14,7 +14,7 @@ export function PageHeader({ title, subtitle, actions }: { title: string; subtit
   );
 }
 
-export function Card({ title, children, className = "", actions }: { title?: ReactNode; children: ReactNode; className?: string; actions?: ReactNode }) {
+export function Card({ title, children, className = "", actions, info }: { title?: ReactNode; children: ReactNode; className?: string; actions?: ReactNode; info?: ReactNode }) {
   return (
     <section className={`rounded-lg border border-slate-200 bg-white shadow-sm ${className}`}>
       {title && (
@@ -23,6 +23,7 @@ export function Card({ title, children, className = "", actions }: { title?: Rea
           {actions}
         </div>
       )}
+      {info && <p data-card-info className="border-b border-slate-100 bg-slate-50/60 px-4 py-2 text-xs leading-relaxed text-slate-600">{info}</p>}
       <div className="p-4">{children}</div>
     </section>
   );

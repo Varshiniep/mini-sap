@@ -16,14 +16,14 @@ const istClock = (t: number) =>
  * 10:01 alert (vendor e-mail + MRP portal alert) and the 10:31 escalation. The page
  * refreshes shortly after each step so the new alerts and statuses show by themselves.
  */
-export function ChecklistTimer({ dueAt, stage1At, stage2At, pending }: { dueAt: string; stage1At: string; stage2At: string; pending: number }) {
+export function ChecklistTimer({ dueAt, stage1At, stage2At, pending, offsetMs = 0 }: { dueAt: string; stage1At: string; stage2At: string; pending: number; offsetMs?: number }) {
   const router = useRouter();
   const due = new Date(dueAt).getTime(), s1 = new Date(stage1At).getTime(), s2 = new Date(stage2At).getTime();
   const [now, setNow] = useState<number | null>(null);
   const refreshed = useRef(new Set<number>());
   useEffect(() => {
     const tick = () => {
-      const t = Date.now();
+      const t = Date.now() + offsetMs;   // offsetMs: demo clock shift (0 normally)
       setNow(t);
       // The server timer runs within ~20 s of the minute; refresh 45 s after each step.
       for (const at of [due, s1, s2]) {
@@ -33,7 +33,7 @@ export function ChecklistTimer({ dueAt, stage1At, stage2At, pending }: { dueAt: 
     tick();
     const id = setInterval(tick, 1000);
     return () => clearInterval(id);
-  }, [due, s1, s2, router]);
+  }, [due, s1, s2, router, offsetMs]);
   if (now === null) return null;
 
   const step =

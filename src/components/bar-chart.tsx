@@ -1,3 +1,4 @@
+import Link from "next/link";
 /** Server-rendered SVG bar charts (no client JavaScript). */
 export type BarSeries = { label: string; color: string; values: number[] };
 
@@ -64,14 +65,14 @@ export function StackedBarChart({ title, categories, series, height = 220 }: { t
 }
 
 /** Horizontal bars, one per item, with the value at the end of the bar. */
-export function HBarChart({ title, items, color, max, unit = "" }: { title: string; items: { label: string; value: number; hint?: string }[]; color: string; max?: number; unit?: string }) {
+export function HBarChart({ title, items, color, max, unit = "" }: { title: string; items: { label: string; value: number; hint?: string; href?: string }[]; color: string; max?: number; unit?: string }) {
   const top = max ?? niceMax(Math.max(0, ...items.map((i) => i.value)));
   return (
     <figure data-hbar-chart={title} aria-label={title} className="space-y-1.5">
       {items.length === 0 && <div className="text-sm text-slate-400">No data.</div>}
       {items.map((it) => (
         <div key={it.label} className="grid grid-cols-[7rem_1fr_3.5rem] items-center gap-2 text-xs" title={it.hint}>
-          <span className="truncate text-slate-700">{it.label}</span>
+          {it.href ? <Link href={it.href} className="truncate text-brand-600 hover:underline">{it.label}</Link> : <span className="truncate text-slate-700">{it.label}</span>}
           <span className="h-3.5 rounded-sm bg-slate-100">
             <span className="block h-3.5 rounded-sm" style={{ width: `${top ? Math.min(100, (it.value / top) * 100) : 0}%`, backgroundColor: color }} />
           </span>

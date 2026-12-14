@@ -6,6 +6,7 @@ import { ChecklistHistory14, checklistHistory14, checklistResponses, ResponseTab
 import { fmtDate, pickDate, isoDate } from "@/lib/format";
 import { prisma } from "@/lib/db";
 import { ChecklistTimer } from "./timer";
+import { checklistOffsetMs } from "@/lib/checklist-clock";
 
 type Bucket = "ON_TIME" | "GRACE" | "AFTER" | "NOT";
 const bucket = (st: string | null | undefined): Bucket =>
@@ -61,6 +62,8 @@ export default async function Page({ searchParams }: PageProps<"/mrp/checklist">
     return a.error_message?.startsWith("Not sent:") ? `${what}: submitted before e-mail` : `${what} e-mail failed`;
   };
   const p0 = policy[0];
+  // Demo mode shows the timer at the demo time (see checklist-clock); normally the offset is 0.
+  const offsetMs = date === today ? await checklistOffsetMs(today) : 0;
   const showTimer = date === today && p0;   // HMI works every day, Sundays included
   const alerted = status.filter((v) => v.bucket === "NOT" && alertBy.has(v.vendor_id));
 
@@ -71,7 +74,7 @@ export default async function Page({ searchParams }: PageProps<"/mrp/checklist">
         <FilterField label="Date"><input type="date" name="date" defaultValue={date} max={today} className={inputCls} /></FilterField>
         <FilterField label="Vendor"><VendorSelect vendors={vendors} value={code} /></FilterField>
       </FilterBar>
-      {showTimer && <ChecklistTimer dueAt={p0.due_at.toISOString()} stage1At={p0.s1_at.toISOString()} stage2At={p0.s2_at.toISOString()} pending={count("NOT")} />}
+      {showTimer && <ChecklistTimer dueAt={p0.due_at.toISOString()} stage1At={p0.s1_at.toISOString()} stage2At={p0.s2_at.toISOString()} pending={count("NOT")} offsetMs={offsetMs} />}
       {alerted.length > 0 && (
         <div data-checklist-alert role="alert" className="rounded-lg border border-red-300 bg-red-50 px-4 py-3 text-sm text-red-800">
           <span className="font-semibold">Checklist alert:</span> {alerted.length} vendor{alerted.length === 1 ? " has" : "s have"} not submitted the {fmtDate(date)} checklist and {alerted.length === 1 ? "was" : "were"} sent the alert e-mail:{" "}

@@ -86,7 +86,6 @@ export function CoverageStatusReport({ rows, date, linkBase }: { rows: VendorCov
                     <td className={td}>{r.lastUpdated ? fmtDateTime(r.lastUpdated) : "—"}</td>
                     <td className={`${td} ${cellColour(fg)}`} data-fg={fg ?? "NONE"}>
                       {r.fgDays === null ? "Not reported" : <span className="font-semibold">D+{r.fgDays}</span>}
-                      {r.fgCritical > 0 && <span className="ml-1 text-xs">({r.fgCritical} part{r.fgCritical > 1 ? "s" : ""} at D+1)</span>}
                     </td>
                     <td className={`${td} ${r.hasKd ? cellColour(kd) : ""}`} data-kd={r.hasKd ? (kd ?? "NONE") : "NA"}>
                       {!r.hasKd ? "NA" : r.kdDays === null ? "Not reported" : `${r.kdDays} days`}
