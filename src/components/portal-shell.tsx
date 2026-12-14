@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { Sidebar } from "@/components/sidebar";
+import { LiveClock } from "@/components/live-clock";
 import { logout } from "@/lib/auth-actions";
 import { prisma } from "@/lib/db";
 import type { Portal } from "@/lib/portals";
@@ -21,6 +22,7 @@ export async function PortalShell({ portal, session, children }: { portal: Porta
         <header className="flex h-14 items-center justify-between border-b border-slate-200 bg-white px-6">
           <div className="text-sm text-slate-500">{portal.title}</div>
           <div className="flex items-center gap-4 text-sm">
+            <LiveClock />
             <span className="text-slate-500" title="Unread notifications">
               Notifications <span className="ml-1 rounded-full bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-700">{unread}</span>
             </span>
