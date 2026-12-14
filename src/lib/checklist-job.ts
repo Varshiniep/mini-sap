@@ -20,7 +20,7 @@ import { checklistAsOf } from "@/lib/checklist-clock";
  */
 export async function runChecklistJob(opts: { date?: string } = {}) {
   const date = opts.date ?? businessToday();
-  // Normally now(); in demo mode today 10:01 IST, so the 10:01 alert step happens at once.
+  // Normally now(); in demo mode today 10:31 IST, so the 10:01 and 10:31 steps happen at once.
   const asOf = date === businessToday() ? await checklistAsOf(date) : new Date();
   return prisma.$transaction(async (tx) => {
     // One run at a time (the in-process timer and an external scheduler may overlap).

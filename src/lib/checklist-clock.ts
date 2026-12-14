@@ -3,11 +3,11 @@ import { getSetting } from "@/lib/settings";
 
 // The checklist alert times (10:01 alert, 10:31 escalation, IST) and a demo switch.
 // When the system setting demo.checklist_alerts_now is true, the portal behaves as if
-// it is already 10:01 IST today, so the missed-checklist alerts and e-mails appear at
+// it is already 10:31 IST today, so the missed-checklist alerts and e-mails appear at
 // any time of day. Set it back to false in Admin > System Settings to return to the
 // normal 10:00 IST cutoff.
 export const DEMO_SETTING = "demo.checklist_alerts_now";
-const DEMO_MINUTE = 10 * 60 + 1;   // 10:01 IST: the moment the missed-checklist alert e-mails go out
+const DEMO_MINUTE = 10 * 60 + 31;   // 10:31 IST: the 10:01 alert and the 10:31 escalation (vendor, MRP and Chief MRP) have both gone out
 
 /** Minutes since midnight, IST. */
 export function istMinutes(d = new Date()) {
@@ -19,13 +19,13 @@ export async function checklistDemo() {
   return (await getSetting<unknown>(DEMO_SETTING, false)) === true;
 }
 
-/** Minutes since midnight IST for the checklist rules (at least 10:01 in demo mode). */
+/** Minutes since midnight IST for the checklist rules (at least 10:31 in demo mode). */
 export async function checklistMinutes() {
   const real = istMinutes();
   return (await checklistDemo()) ? Math.max(real, DEMO_MINUTE) : real;
 }
 
-/** The moment the checklist job evaluates (today 10:01 IST in demo mode until that time really passes). */
+/** The moment the checklist job evaluates (today 10:31 IST in demo mode until that time really passes). */
 export async function checklistAsOf(today: string) {
   const now = new Date();
   if (!(await checklistDemo()) || istMinutes(now) >= DEMO_MINUTE) return now;
