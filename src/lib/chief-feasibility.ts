@@ -87,5 +87,10 @@ export async function mrpCheckFeasibility() {
     files.push({ code: m.mrp_code, name: m.mrp_name, fileName: b.file_name, uploadedAt: b.imported_at, reason: sc.reason, changedLines: sc.changed.length, plan: sc.label.replace(/^Uploaded file .*? against /, "").replace(/ \(not published\)$/, "") });
     perMrp.push({ m, parts });
   }
-  return { date, files, ...summarise(perMrp) };
+  const sum = summarise(perMrp);
+  // Every active MRP gets a row; MRPs without a checked file show "no file uploaded".
+  const rows = mrps.map((m) => sum.rows.find((r) => r.code === m.mrp_code) ?? {
+    code: m.mrp_code, name: m.mrp_name, parts: 0, feasible: 0, monitoring: 0, replenish: 0, notFeasible: 0, short: 0, produce: 0, firstShort: null, result: null,
+  });
+  return { date, files, ...sum, rows };
 }

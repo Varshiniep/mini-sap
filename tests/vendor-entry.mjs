@@ -10,6 +10,7 @@ const PASSWORD = process.env.DEMO_PASSWORD ?? "Demo@1234";
 const LATE_VENDOR = process.env.LATE_VENDOR ?? "V023";
 const FOREIGN_ALLOC = process.env.FOREIGN_ALLOC;
 
+const TODAY = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata" }).format(new Date());
 let failures = 0;
 const ok = (c, m) => { console.log(`${c ? "PASS" : "FAIL"}  ${m}`); if (!c) failures++; };
 const browser = await chromium.launch({ channel: "chrome" });
@@ -102,7 +103,7 @@ async function fillDelayIfShown(page) {
   await page.locator('input[name^="hmi."]').first().fill("130");
   m = await submit(page, "Submit FG stock details");
   ok(new RegExp(`fg stock v${v1 + 1}`).test(m), `second update kept as v${v1 + 1} (scenario 20): "${m}"`);
-  await page.goto(`${BASE}/vendor/history?module=FG_STOCK&date=2026-12-12`);
+  await page.goto(`${BASE}/vendor/history?module=FG_STOCK&date=${TODAY}`);
   ok((await page.locator("tbody tr").count()) >= 2, "history shows both versions");
   await page.locator("tbody tr a").first().click();
   await page.getByText("Revision").waitFor();
@@ -181,7 +182,7 @@ async function fillDelayIfShown(page) {
   await page.reload();
   const row3 = page.locator(`tbody tr[data-material="${mat}"]`).first();
   ok(stamp.test(await row3.locator("td").nth(-2).innerText()), `Changed on fills in after an update: "${await row3.locator("td").nth(-2).innerText()}"`);
-  await page.goto(`${BASE}/vendor/history?module=FG_COVERAGE&date=2026-12-12`);
+  await page.goto(`${BASE}/vendor/history?module=FG_COVERAGE&date=${TODAY}`);
   ok((await page.locator("tbody tr").count()) >= 1, "coverage version shows in history");
 
   // L2 Sub-Part Stock Availability: mapping + entry in one table, vendor can add a sub-part by typing.
