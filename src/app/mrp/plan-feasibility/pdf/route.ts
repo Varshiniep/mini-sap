@@ -34,7 +34,7 @@ export async function GET(req: Request) {
   const doc = new PdfDoc({
     title: "Plan Feasibility Report",
     subtitle: `${sc.label} · D+0 to D+${WINDOW - 1} from ${fmtDate(date)} · MRP ${mrp ? `${mrp.mrp_code} ${mrp.mrp_name}` : s.fullName} · ${ids.length} vendors${filters ? ` · ${filters}` : ""}`,
-    footer: `HMIL Mini-SAP · generated ${fmtDateTime(new Date())} by ${s.fullName}`,
+    footer: `Vyantra · generated ${fmtDateTime(new Date())} by ${s.fullName}`,
   });
   doc.text(`${overall === "FEASIBLE" ? "The plan is feasible." : overall === "NOT_FEASIBLE" ? "The plan is NOT feasible." : `The plan is ${RESULT_LABEL[overall].toLowerCase()}.`} ${scoped.length} part${scoped.length === 1 ? "" : "s"} checked: ${count("FEASIBLE")} feasible, ${count("FEASIBLE_WITH_MONITORING")} with monitoring, ${count("FEASIBLE_AFTER_REPLENISHMENT")} after replenishment, ${count("NOT_FEASIBLE")} not feasible${noData ? ` (${noData} with no vendor data)` : ""}.`, { size: 10, bold: true, color: overall === "NOT_FEASIBLE" ? C.RED : C.TEXT });
   if (sc.kind === "check") doc.text(`Uploaded file ${sc.fileName} (${fmtDateTime(sc.uploadedAt)}): ${sc.changed.length} changed plan lines${sc.reason ? `. ${sc.reason}` : ""}. Checked only; the plan is not changed.`);

@@ -9,7 +9,7 @@ export function Sidebar({ base, title, nav }: { base: string; title: string; nav
   return (
     <aside className="flex w-64 shrink-0 flex-col bg-brand-900 text-slate-200">
       <div className="border-b border-white/10 px-5 py-4">
-        <div className="text-sm font-bold tracking-wide text-white">HMIL MINI-SAP</div>
+        <div className="text-sm font-bold tracking-wide text-white">VYANTRA</div>
         <div className="text-xs text-slate-400">{title}</div>
       </div>
       <nav className="flex-1 space-y-0.5 overflow-y-auto p-3">

@@ -29,7 +29,7 @@ export async function GET(req: Request) {
   const url = new URL(req.url);
   const q = (k: string) => url.searchParams.get(k) || undefined;
   const date = pickDate(q("date"), businessToday());
-  const footer = `HMIL Mini-SAP · generated ${fmtDateTime(new Date())} by ${s.fullName}`;
+  const footer = `Vyantra · generated ${fmtDateTime(new Date())} by ${s.fullName}`;
   const kind = q("kind") ?? "consolidated";
 
   if (kind === "mrp-daily") {

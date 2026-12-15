@@ -25,7 +25,7 @@ export async function sendMail(m: Mail): Promise<MailResult> {
       method: "POST",
       headers: { "api-key": key, "content-type": "application/json", accept: "application/json" },
       body: JSON.stringify({
-        sender: { email: from, name: process.env.MAIL_FROM_NAME || "HMIL Mini-SAP" },
+        sender: { email: from, name: process.env.MAIL_FROM_NAME && !/sap/i.test(process.env.MAIL_FROM_NAME) ? process.env.MAIL_FROM_NAME : "Vyantra" },
         to: [{ email: m.to, ...(m.toName ? { name: m.toName } : {}) }],
         subject: m.subject,
         htmlContent: m.html,

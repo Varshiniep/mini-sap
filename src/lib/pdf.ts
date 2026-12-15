@@ -193,7 +193,7 @@ export class PdfDoc {
       offsets.push(pos); parts.push(b); pos += b.length;
     });
     const xref = [`xref\n0 ${objs.length + 1}\n0000000000 65535 f \n`, ...offsets.map((o) => `${String(o).padStart(10, "0")} 00000 n \n`)].join("");
-    parts.push(Buffer.from(`${xref}trailer\n<< /Size ${objs.length + 1} /Root 1 0 R /Info << /Title (${esc(clean(this.opts.title))}) /Producer (HMIL Mini-SAP) >> >>\nstartxref\n${pos}\n%%EOF\n`, "latin1"));
+    parts.push(Buffer.from(`${xref}trailer\n<< /Size ${objs.length + 1} /Root 1 0 R /Info << /Title (${esc(clean(this.opts.title))}) /Producer (Vyantra) >> >>\nstartxref\n${pos}\n%%EOF\n`, "latin1"));
     return Buffer.concat(parts);
   }
 }

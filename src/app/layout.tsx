@@ -3,8 +3,8 @@ import { Suspense } from "react";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "HMIL Mini-SAP",
-  description: "Material Control Monitoring and Automation System (prototype, mock data)",
+  title: "Vyantra",
+  description: "Vyantra · Material Control Monitoring and Automation System (prototype, mock data)",
 };
 
 // Every screen depends on the signed-in user, so pages render per request.

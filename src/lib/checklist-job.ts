@@ -92,7 +92,7 @@ function vendorChecklistMail(q: { recipient_email: string; message_subject: stri
         "Your MRP and the Chief MRP have been alerted. Submit the checklist now in the Vendor Portal, with a delay remark.",
       ];
   if (link) lines.push(`Open the checklist: ${link}`);
-  lines.push("This is an automatic message from HMIL Mini-SAP.");
+  lines.push("This is an automatic message from Vyantra.");
   const subject = q.message_subject ?? (q.stage === 1 ? `Daily checklist for ${day} not received - please complete and submit` : `IMMEDIATE ACTION REQUIRED: daily checklist for ${day} still not submitted`);
   const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
   const html = lines.map((l) => (link && l.endsWith(link) ? `<p><a href="${esc(link)}">Open the checklist</a></p>` : `<p>${q.stage === 2 && l.startsWith("IMMEDIATE") ? `<strong style="color:#b91c1c">${esc(l)}</strong>` : esc(l)}</p>`)).join("");

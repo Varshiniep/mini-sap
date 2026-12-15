@@ -17,7 +17,7 @@ export async function dailyReportPdf(opts: { vendorIds: string[]; mrpLabel: stri
   const doc = new PdfDoc({
     title: "MRP Daily Report - Vendor Stock Coverage Status",
     subtitle: `${fmtDate(date)} · MRP ${opts.mrpLabel} · ${rows.length} vendors`,
-    footer: `HMIL Mini-SAP · generated ${fmtDateTime(new Date())} by ${opts.userName}`,
+    footer: `Vyantra · generated ${fmtDateTime(new Date())} by ${opts.userName}`,
   });
   doc.kv([["Vendors", rows.length], ["Updated", `${updated} of ${rows.length}`], ["Not updated", rows.length - updated], ["FG below D+2", red], ["FG at D+2", orange], ["Lowest FG (D+N)", lowest === null ? "-" : `D+${lowest}`], ["Total parts", totalParts]], 7,
     [undefined, C.LIGHT_GREEN, rows.length - updated ? C.LIGHT_RED : undefined, red ? C.LIGHT_RED : undefined, orange ? C.LIGHT_AMBER : undefined, lowest !== null && lpColour(lowest) === "RED" ? C.LIGHT_RED : lowest !== null && lpColour(lowest) === "ORANGE" ? C.LIGHT_AMBER : undefined, undefined]);
