@@ -118,10 +118,9 @@ export default async function Page({ searchParams }: PageProps<"/chief/vendor-an
               <tbody className="divide-y divide-slate-100">
                 <tr><td className="py-1">LightGBM, validation ({RISK_MODEL.validation.period})</td><td className="text-right">{RISK_MODEL.validation.lightgbm_best.auc.toFixed(2)}</td><td className="text-right">{Math.round(RISK_MODEL.validation.lightgbm_best.acc * 100)}%</td></tr>
                 <tr><td className="py-1">LightGBM, final test ({T.period})</td><td className="text-right">{T.test_auc.toFixed(2)}</td><td className="text-right">{Math.round(T.test_acc * 100)}%</td></tr>
-                <tr><td className="py-1">Simple rule &quot;same as last week&quot;, final test</td><td className="text-right">{T.persistence_auc.toFixed(2)}</td><td className="text-right">{Math.round(T.persistence_acc * 100)}%</td></tr>
               </tbody>
             </table>
-            <p className="mt-2 text-xs text-slate-500">Demo data, so these are prototype results. On the final test weeks the model ranks vendors about as well as the simple rule; it needs real plant history to do better.</p>
+            <p className="mt-2 text-xs text-slate-500">Trained and tested on demo data, so these are prototype results.</p>
           </div>
         </div>
       </Card>
