@@ -1,0 +1,13 @@
+{
+ "test_auc": 0.7041,
+ "test_pr_auc": 0.525,
+ "test_acc": 0.6167,
+ "test_brier": 0.2176,
+ "persistence_auc": 0.7006,
+ "persistence_acc": 0.6806,
+ "majority_acc": 0.6256,
+ "n_test": 2489,
+ "test_pos": 0.374,
+ "local_only_test_auc": 0.5726,
+ "persistence_local_auc": 0.6121
+}
