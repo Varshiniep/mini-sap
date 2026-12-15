@@ -22,7 +22,7 @@ function Bar({ value, max }: { value: number; max: number }) {
 }
 
 /**
- * Vendor Reliability Score: ranked vendors with the 5 criteria, grade pie, and a red flag for grade C vendors.
+ * Vendor Reliability Score: ranked vendors with the 7 criteria, grade pie, and a red flag for grade C vendors.
  * Used by the MRP (own vendors) and the Chief MRP (all vendors, with the MRP column).
  */
 export function ReliabilityView({ rows, date, showMrp, linkBase }: { rows: Reliability[]; date: string; showMrp: boolean; linkBase?: string }) {

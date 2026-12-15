@@ -1,13 +1,15 @@
 import "server-only";
 import { prisma } from "@/lib/db";
 
-/** The 5 criteria of the Vendor Reliability Score and their weights (points out of 100). */
+/** The 7 criteria of the Vendor Reliability Score and their weights (points out of 100). */
 export const CRITERIA = [
-  { key: "checklist", label: "Checklist on time", max: 25, how: "Daily checklist status for the last 30 days: on time = full, in grace (10:00-10:30) = 60 %, after grace = 30 %, missed = 0." },
-  { key: "stock", label: "Stock accuracy", max: 25, how: "Day-to-day consistency of the FG warehouse stock the vendor reports for each part: a rise of more than 50 % over the previous report with no remark is a sudden, unexplained jump. Share of reports without such a jump." },
-  { key: "risk", label: "Shortage risk", max: 20, how: "Daily shortage risk of the vendor's parts (FG coverage, L2, KD) for the last 30 days: green = full, yellow = 80 %, orange = 40 %, red = 0." },
-  { key: "alert", label: "Response to 10:01 alert", max: 15, how: "Days the vendor got the 10:01 e-mail: submitted within the grace period = full, after 10:30 = 40 %, not at all = 0. No alerts = full." },
-  { key: "remark", label: "Remark completeness", max: 15, how: "Checklists with a point answered No: share where the vendor explained it with a remark. None answered No = full." },
+  { key: "checklist", label: "Checklist on time", max: 20, how: "Daily checklist status for the last 30 days: on time = full, in grace (10:00-10:30) = 60 %, after grace = 30 %, missed = 0." },
+  { key: "stock", label: "Stock accuracy", max: 20, how: "Day-to-day consistency of the FG warehouse stock the vendor reports for each part: a rise of more than 50 % over the previous report with no remark is a sudden, unexplained jump. Share of reports without such a jump." },
+  { key: "risk", label: "Shortage risk", max: 15, how: "Daily shortage risk of the vendor's parts (FG coverage, L2, KD) for the last 30 days: green = full, yellow = 80 %, orange = 40 %, red = 0." },
+  { key: "updates", label: "Daily updates complete", max: 15, how: "Share of the daily updates the vendor owes (FG stock, FG coverage, 4-hour plan, L2 and checklist, as they apply) that were actually submitted each day for the last 30 days." },
+  { key: "alert", label: "Response to 10:01 alert", max: 10, how: "Days the vendor got the 10:01 e-mail: submitted within the grace period = full, after 10:30 = 40 %, not at all = 0. No alerts = full." },
+  { key: "remark", label: "Remark completeness", max: 10, how: "Checklists with a point answered No: share where the vendor explained it with a remark. None answered No = full." },
+  { key: "streak", label: "On-time streak", max: 10, how: "Days in a row, up to today, with the checklist on time. 14 days or more = full points; a miss or late day starts the count again." },
 ] as const;
 
 export type CriterionKey = (typeof CRITERIA)[number]["key"];
@@ -32,7 +34,11 @@ type Row = {
   rk_n: number; rk_s: number | null; rk_red: number;
   al_n: number; al_s: number | null; al_grace: number;
   rm_n: number; rm_s: number | null; rm_ok: number;
+  up_n: number; up_s: number | null; up_full: number;
+  st_days: number;
 };
+
+export const STREAK_FULL = 14;
 
 /**
  * Reliability of the given vendors (all active vendors when vendorIds is null) over the 30 days ending on `date`.
@@ -107,23 +113,44 @@ export async function vendorReliability(vendorIds: string[] | null, date: string
         AND s.reporting_date BETWEEN p.d0 AND p.d1 AND s.vendor_id IN (SELECT vendor_id FROM v)
         AND EXISTS (SELECT 1 FROM compliance.checklist_response r WHERE r.submission_id = s.submission_id AND r.response_bool = false)
       GROUP BY 1)
+    ,
+    up AS (
+      SELECT d.vendor_id, count(*)::int AS up_n,
+             avg(least(1, d.completed_module_count::float / d.applicable_module_count))::float AS up_s,
+             count(*) FILTER (WHERE d.completed_module_count >= d.applicable_module_count)::int AS up_full
+      FROM compliance.vendor_daily_compliance d, p
+      WHERE d.reporting_date BETWEEN p.d0 AND p.d1 AND d.applicable_module_count > 0 AND d.status <> 'PENDING'
+        AND d.vendor_id IN (SELECT vendor_id FROM v)
+      GROUP BY 1),
+    st AS (
+      SELECT d.vendor_id,
+             (p.d1 - coalesce(max(d.reporting_date) FILTER (WHERE d.checklist_status <> 'COMPLETED_ON_TIME'), p.d0 - 1))::int AS st_days
+      FROM compliance.vendor_daily_compliance d, p
+      WHERE d.reporting_date BETWEEN p.d0 AND p.d1 AND d.checklist_status IN
+            ('COMPLETED_ON_TIME','COMPLETED_IN_GRACE','COMPLETED_AFTER_GRACE','COMPLETED_LATE','MISSED')
+        AND d.vendor_id IN (SELECT vendor_id FROM v)
+      GROUP BY d.vendor_id, p.d0, p.d1)
     SELECT v.vendor_id, v.vendor_code, v.vendor_name, v.mrp_code,
            coalesce(ck.ck_n, 0) AS ck_n, ck.ck_s, coalesce(ck.ck_ot, 0) AS ck_ot, coalesce(ck.ck_missed, 0) AS ck_missed,
            coalesce(sv.sv_n, 0) AS sv_n, sv.sv_s, coalesce(sv.sv_jumps, 0) AS sv_jumps,
            coalesce(rk.rk_n, 0) AS rk_n, rk.rk_s, coalesce(rk.rk_red, 0) AS rk_red,
            coalesce(al.al_n, 0) AS al_n, al.al_s, coalesce(al.al_grace, 0) AS al_grace,
-           coalesce(rm.rm_n, 0) AS rm_n, rm.rm_s, coalesce(rm.rm_ok, 0) AS rm_ok
+           coalesce(rm.rm_n, 0) AS rm_n, rm.rm_s, coalesce(rm.rm_ok, 0) AS rm_ok,
+           coalesce(up.up_n, 0) AS up_n, up.up_s, coalesce(up.up_full, 0) AS up_full,
+           coalesce(st.st_days, 0) AS st_days
     FROM v
     LEFT JOIN ck USING (vendor_id) LEFT JOIN al USING (vendor_id) LEFT JOIN sv USING (vendor_id)
-    LEFT JOIN rk USING (vendor_id) LEFT JOIN rm USING (vendor_id)`;
+    LEFT JOIN rk USING (vendor_id) LEFT JOIN rm USING (vendor_id) LEFT JOIN up USING (vendor_id) LEFT JOIN st USING (vendor_id)`;
 
   const out = rows.map((r): Reliability => {
     const points: Record<CriterionKey, number> = {
-      checklist: 25 * (r.ck_s ?? 0),
-      stock: 25 * (r.sv_s ?? 1),
-      risk: 20 * (r.rk_s ?? 1),
-      alert: 15 * (r.al_s ?? 1),
-      remark: 15 * (r.rm_s ?? 1),
+      checklist: 20 * (r.ck_s ?? 0),
+      stock: 20 * (r.sv_s ?? 1),
+      risk: 15 * (r.rk_s ?? 1),
+      updates: 15 * (r.up_s ?? 0),
+      alert: 10 * (r.al_s ?? 1),
+      remark: 10 * (r.rm_s ?? 1),
+      streak: 10 * Math.min(r.st_days, STREAK_FULL) / STREAK_FULL,
     };
     for (const k of Object.keys(points) as CriterionKey[]) points[k] = Math.round(points[k] * 10) / 10;
     const score = Math.round(Object.values(points).reduce((a, b) => a + b, 0));
@@ -133,6 +160,8 @@ export async function vendorReliability(vendorIds: string[] | null, date: string
       risk: r.rk_n ? `${r.rk_red} red of ${r.rk_n} part-day risk checks` : "No risk record",
       alert: r.al_n ? `${r.al_grace} of ${r.al_n} alerted days submitted by 10:30` : "No 10:01 alert in 30 days",
       remark: r.rm_n ? `${r.rm_ok} of ${r.rm_n} checklists with a No answer explained` : "No point answered No",
+      updates: r.up_n ? `All updates in on ${r.up_full} of ${r.up_n} days` : "No daily update record",
+      streak: `${r.st_days} day${r.st_days === 1 ? "" : "s"} in a row on time`,
     };
     // weakest = the criterion that lost the largest share of its points
     const weakest = CRITERIA.map((c) => ({ k: c.key, lost: 1 - points[c.key] / c.max })).sort((a, b) => b.lost - a.lost)[0].k;
